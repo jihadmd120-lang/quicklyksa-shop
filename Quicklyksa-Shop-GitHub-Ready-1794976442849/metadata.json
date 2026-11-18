@@ -1,0 +1,8 @@
+{
+  "name": "Quicklyksa Shop",
+  "description": "Curated consumer tech product directory and buying-guide platform for shoppers in Saudi Arabia.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

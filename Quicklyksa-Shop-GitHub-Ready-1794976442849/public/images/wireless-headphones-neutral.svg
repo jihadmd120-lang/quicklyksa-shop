@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 600" width="800" height="600" role="img" aria-label="Neutral illustration of black wireless over-ear headphones">
+  <defs>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="60%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#064e3b" />
+    </linearGradient>
+    <radialGradient id="halo" cx="50%" cy="46%" r="42%">
+      <stop offset="0%" stop-color="#10b981" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0f172a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="band" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#334155" />
+      <stop offset="50%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0f172a" />
+    </linearGradient>
+    <linearGradient id="cup" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#27272a" />
+      <stop offset="100%" stop-color="#09090b" />
+    </linearGradient>
+  </defs>
+
+  <rect width="800" height="600" fill="url(#bg)" />
+  <rect width="800" height="600" fill="url(#halo)" />
+
+  <!-- Subtle architectural grid accents -->
+  <g stroke="#334155" stroke-opacity="0.28" stroke-width="1">
+    <line x1="120" y1="80" x2="120" y2="520" />
+    <line x1="680" y1="80" x2="680" y2="520" />
+    <line x1="120" y1="490" x2="680" y2="490" />
+  </g>
+
+  <!-- Soft shadow beneath headphones -->
+  <ellipse cx="400" cy="482" rx="155" ry="18" fill="#020617" fill-opacity="0.55" />
+
+  <!-- Headband arch -->
+  <path
+    d="M 244 300 C 244 148, 316 94, 400 94 C 484 94, 556 148, 556 300"
+    fill="none"
+    stroke="url(#band)"
+    stroke-width="26"
+    stroke-linecap="round"
+  />
+  <!-- Top headband cushion -->
+  <path
+    d="M 318 112 C 350 96, 450 96, 482 112"
+    fill="none"
+    stroke="#09090b"
+    stroke-width="18"
+    stroke-linecap="round"
+  />
+  <path
+    d="M 250 288 C 250 156, 316 106, 400 106 C 484 106, 550 156, 550 288"
+    fill="none"
+    stroke="#475569"
+    stroke-opacity="0.45"
+    stroke-width="2"
+    stroke-linecap="round"
+  />
+
+  <!-- Left yoke & slider -->
+  <rect x="234" y="280" width="18" height="44" rx="6" fill="#334155" />
+  <path d="M 243 320 L 238 358 M 243 320 L 260 356" stroke="#475569" stroke-width="7" stroke-linecap="round" />
+
+  <!-- Right yoke & slider -->
+  <rect x="548" y="280" width="18" height="44" rx="6" fill="#334155" />
+  <path d="M 557 320 L 562 358 M 557 320 L 540 356" stroke="#475569" stroke-width="7" stroke-linecap="round" />
+
+  <!-- Left earpad & cup -->
+  <rect x="256" y="314" width="38" height="132" rx="19" fill="#09090b" stroke="#3f3f46" stroke-width="2" />
+  <rect x="206" y="312" width="64" height="136" rx="30" fill="url(#cup)" stroke="#3f3f46" stroke-width="2" />
+  <circle cx="234" cy="356" r="3.5" fill="#10b981" />
+  <rect x="224" y="388" width="20" height="5" rx="2.5" fill="#52525b" />
+
+  <!-- Right earpad & cup -->
+  <rect x="506" y="314" width="38" height="132" rx="19" fill="#09090b" stroke="#3f3f46" stroke-width="2" />
+  <rect x="530" y="312" width="64" height="136" rx="30" fill="url(#cup)" stroke="#3f3f46" stroke-width="2" />
+  <rect x="556" y="366" width="18" height="5" rx="2.5" fill="#52525b" />
+  <rect x="556" y="380" width="18" height="5" rx="2.5" fill="#52525b" />
+
+  <!-- Subtle acoustic waves -->
+  <path d="M 164 352 Q 146 380 164 408" fill="none" stroke="#10b981" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round" />
+  <path d="M 142 336 Q 116 380 142 424" fill="none" stroke="#10b981" stroke-opacity="0.22" stroke-width="3" stroke-linecap="round" />
+  <path d="M 636 352 Q 654 380 636 408" fill="none" stroke="#10b981" stroke-opacity="0.45" stroke-width="3" stroke-linecap="round" />
+  <path d="M 658 336 Q 684 380 658 424" fill="none" stroke="#10b981" stroke-opacity="0.22" stroke-width="3" stroke-linecap="round" />
+
+  <!-- Technical label footer -->
+  <text x="400" y="538" text-anchor="middle" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" letter-spacing="2">
+    WIRELESS OVER-EAR ANC HEADPHONES · ILLUSTRATION
+  </text>
+</svg>

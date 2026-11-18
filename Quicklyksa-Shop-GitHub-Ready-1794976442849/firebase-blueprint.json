@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "Product": {
+      "title": "Product",
+      "description": "Catalog listing item in Quicklyksa Shop",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 240 },
+        "slug": { "type": "string", "maxLength": 240 },
+        "description": { "type": "string", "maxLength": 10000 },
+        "shortDescription": { "type": "string", "maxLength": 600 },
+        "price": { "type": "number" },
+        "discountPrice": { "type": "number" },
+        "hasAuthorizedPrice": { "type": "boolean" },
+        "hasVerifiedRating": { "type": "boolean" },
+        "category": { "type": "string", "maxLength": 120 },
+        "categorySlug": { "type": "string", "maxLength": 120 },
+        "stock": { "type": "number" },
+        "images": { "type": "array", "description": "Array of image URLs or compressed image data URIs (max 12)" },
+        "imageAlts": { "type": "array", "description": "Optional alt strings matching images" },
+        "video": { "type": "object", "description": "Optional video media attachment" },
+        "rating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "isFeatured": { "type": "boolean" },
+        "isPublished": { "type": "boolean" },
+        "isNewArrival": { "type": "boolean" },
+        "specs": { "type": "object", "description": "Key-value product specifications map" },
+        "tags": { "type": "array", "description": "Search keyword tags" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "productUrl": { "type": "string", "maxLength": 2000 },
+        "affiliateUrl": { "type": "string", "maxLength": 2000 },
+        "affiliatePlatform": { "type": "string", "enum": ["Amazon", "Noon", "Jarir", "AliExpress", "Other"] },
+        "ctaLabel": { "type": "string", "maxLength": 120 },
+        "secondaryProductUrl": { "type": "string", "maxLength": 2000 },
+        "secondaryAffiliateUrl": { "type": "string", "maxLength": 2000 },
+        "secondaryPlatform": { "type": "string", "enum": ["Amazon", "Noon", "Jarir", "AliExpress", "Other"] },
+        "secondaryCtaLabel": { "type": "string", "maxLength": 120 },
+        "extraLinks": { "type": "array", "description": "Additional labeled links" },
+        "affiliateCoupon": { "type": "string", "maxLength": 64 },
+        "affiliateClicks": { "type": "number" },
+        "primeEligible": { "type": "boolean" },
+        "noonExpress": { "type": "boolean" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "price", "category", "categorySlug", "stock", "isPublished", "createdAt", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Product collection taxonomy",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "slug": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "iconName": { "type": "string", "maxLength": 60 },
+        "itemCount": { "type": "number" },
+        "order": { "type": "number" },
+        "image": { "type": "string", "maxLength": 600000 },
+        "isPublished": { "type": "boolean" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "name", "slug", "description", "iconName", "itemCount", "isPublished", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "HomepageSection": {
+      "title": "HomepageSection",
+      "description": "Configurable homepage layout block",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["hero", "categories", "featured_products", "all_products", "buying_guides", "promo_banner", "text", "media_card"] },
+        "title": { "type": "string", "maxLength": 300 },
+        "subtitle": { "type": "string", "maxLength": 1000 },
+        "bodyText": { "type": "string", "maxLength": 5000 },
+        "badgeText": { "type": "string", "maxLength": 120 },
+        "ctaText": { "type": "string", "maxLength": 120 },
+        "ctaUrl": { "type": "string", "maxLength": 1000 },
+        "ctaView": { "type": "string", "maxLength": 64 },
+        "secondaryCtaText": { "type": "string", "maxLength": 120 },
+        "secondaryCtaView": { "type": "string", "maxLength": 64 },
+        "secondaryCtaUrl": { "type": "string", "maxLength": 1000 },
+        "imageUrl": { "type": "string", "maxLength": 600000 },
+        "media": { "type": "object", "description": "Optional image or video attachment" },
+        "isPublished": { "type": "boolean" },
+        "order": { "type": "number" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "type", "title", "isPublished", "order", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "BuyingGuide": {
+      "title": "BuyingGuide",
+      "description": "Editorial buying guide article and product comparison table",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 300 },
+        "slug": { "type": "string", "maxLength": 240 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "content": { "type": "string", "maxLength": 40000 },
+        "category": { "type": "string", "maxLength": 120 },
+        "coverImage": { "type": "string", "maxLength": 600000 },
+        "media": { "type": "object", "description": "Optional hero image or video attachment" },
+        "relatedProductId": { "type": "string", "maxLength": 128 },
+        "ctaLabel": { "type": "string", "maxLength": 160 },
+        "productButtons": { "type": "array", "description": "Structured product links inside guide" },
+        "extraLinks": { "type": "array", "description": "Manufacturer specifications and citation links" },
+        "comparisonItems": { "type": "array", "description": "Comparison table rows" },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "slug", "summary", "content", "isPublished", "createdAt", "updatedAt", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "AdSlot": {
+      "title": "AdSlot",
+      "description": "Configurable promotional or ad banner slot",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "placement": { "type": "string", "enum": ["top_banner", "mid_feed", "product_sidebar", "bottom_banner"] },
+        "title": { "type": "string", "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 600 },
+        "type": { "type": "string", "enum": ["banner", "adsense"] },
+        "imageUrl": { "type": "string", "maxLength": 600000 },
+        "media": { "type": "object", "description": "Optional media attachment" },
+        "ctaText": { "type": "string", "maxLength": 120 },
+        "targetUrl": { "type": "string", "maxLength": 2000 },
+        "badgeText": { "type": "string", "maxLength": 80 },
+        "scriptCode": { "type": "string", "maxLength": 10000 },
+        "isActive": { "type": "boolean" },
+        "impressions": { "type": "number" },
+        "clicks": { "type": "number" },
+        "dimensions": { "type": "string", "maxLength": 120 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "placement", "title", "type", "isActive", "impressions", "clicks", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "RetailerLink": {
+      "title": "RetailerLink",
+      "description": "Footer and directory retailer link",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "maxLength": 160 },
+        "platform": { "type": "string", "enum": ["Amazon", "Noon", "Jarir", "AliExpress", "Other"] },
+        "url": { "type": "string", "maxLength": 2000 },
+        "affiliateUrl": { "type": "string", "maxLength": 2000 },
+        "isPublished": { "type": "boolean" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "label", "platform", "url", "isPublished", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "CustomPage": {
+      "title": "CustomPage",
+      "description": "Admin-managed standalone informational page",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 240 },
+        "slug": { "type": "string", "maxLength": 200 },
+        "subtitle": { "type": "string", "maxLength": 500 },
+        "content": { "type": "string", "maxLength": 40000 },
+        "media": { "type": "object", "description": "Optional page media" },
+        "ctaText": { "type": "string", "maxLength": 120 },
+        "ctaUrl": { "type": "string", "maxLength": 2000 },
+        "isPublished": { "type": "boolean" },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "updatedAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "slug", "content", "isPublished", "createdAt", "updatedAt", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "MediaAsset": {
+      "title": "MediaAsset",
+      "description": "Admin media library asset record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "kind": { "type": "string", "enum": ["image", "video"] },
+        "url": { "type": "string", "maxLength": 600000 },
+        "alt": { "type": "string", "maxLength": 300 },
+        "caption": { "type": "string", "maxLength": 500 },
+        "posterUrl": { "type": "string", "maxLength": 2000 },
+        "filename": { "type": "string", "maxLength": 240 },
+        "mimeType": { "type": "string", "maxLength": 120 },
+        "sizeBytes": { "type": "number" },
+        "sourceType": { "type": "string", "enum": ["upload", "external", "builtin"] },
+        "createdAt": { "type": "string", "maxLength": 64 },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "kind", "url", "alt", "sourceType", "createdAt", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "StoreSettings": {
+      "title": "StoreSettings",
+      "description": "Public storefront configuration, branding, navigation, and policy pages (excludes secrets)",
+      "type": "object",
+      "properties": {
+        "storeName": { "type": "string", "maxLength": 140 },
+        "tagline": { "type": "string", "maxLength": 300 },
+        "brandBadgeText": { "type": "string", "maxLength": 120 },
+        "siteDescription": { "type": "string", "maxLength": 600 },
+        "logoUrl": { "type": "string", "maxLength": 600000 },
+        "logoAlt": { "type": "string", "maxLength": 200 },
+        "faviconUrl": { "type": "string", "maxLength": 600000 },
+        "primaryCurrency": { "type": "string", "enum": ["SAR", "USD"] },
+        "usdToSarRate": { "type": "number" },
+        "supportPhone": { "type": "string", "maxLength": 60 },
+        "supportEmail": { "type": "string", "maxLength": 160 },
+        "contactHeading": { "type": "string", "maxLength": 200 },
+        "contactIntro": { "type": "string", "maxLength": 600 },
+        "contactSupportNote": { "type": "string", "maxLength": 2000 },
+        "address": { "type": "string", "maxLength": 300 },
+        "country": { "type": "string", "maxLength": 100 },
+        "copyrightText": { "type": "string", "maxLength": 200 },
+        "amazonAssociateId": { "type": "string", "maxLength": 80 },
+        "amazonAssociateEnrolled": { "type": "boolean" },
+        "amazonAssociateStatement": { "type": "string", "maxLength": 400 },
+        "noonPartnerCode": { "type": "string", "maxLength": 80 },
+        "announcementText": { "type": "string", "maxLength": 500 },
+        "announcementEnabled": { "type": "boolean" },
+        "facebookUrl": { "type": "string", "maxLength": 500 },
+        "twitterUrl": { "type": "string", "maxLength": 500 },
+        "whatsappNumber": { "type": "string", "maxLength": 60 },
+        "aboutText": { "type": "string", "maxLength": 20000 },
+        "affiliateDisclosure": { "type": "string", "maxLength": 5000 },
+        "headerNavItems": { "type": "array", "description": "Header navigation items" },
+        "headerCta": { "type": "object", "description": "Optional header CTA button" },
+        "footerGroups": { "type": "array", "description": "Footer link groups" },
+        "socialLinks": { "type": "array", "description": "Social links" },
+        "hiddenFields": { "type": "object", "description": "Boolean toggle map for optional branding fields" },
+        "builtInPages": { "type": "object", "description": "Editable copy for About, Privacy, Terms, FAQ, Contact, Affiliate Disclosure" },
+        "faqItems": { "type": "array", "description": "Editable FAQ Q&A entries" },
+        "footerBadges": { "type": "array", "description": "Optional footer badges" },
+        "contactDetails": { "type": "array", "description": "Additional contact entries" },
+        "promoTexts": { "type": "array", "description": "Promo / announcement lines" },
+        "hideAdminFromNavbar": { "type": "boolean" },
+        "seedRegistry": { "type": "object", "description": "Versioned seed registry tracking seeded guide & product IDs" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storeName", "primaryCurrency", "usdToSarRate", "supportEmail", "affiliateDisclosure", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Visitor comment/feedback on a published product",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "productId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userName": { "type": "string", "maxLength": 100 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 2000 },
+        "date": { "type": "string", "maxLength": 32 },
+        "verifiedPurchase": { "type": "boolean" },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "productId", "userName", "rating", "comment", "date", "verifiedPurchase", "serverCreatedAt", "serverUpdatedAt"]
+    },
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Authorized admin role mapping keyed by Firebase Auth UID",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["admin"] },
+        "serverCreatedAt": { "type": "string", "format": "date-time" },
+        "serverUpdatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "serverCreatedAt", "serverUpdatedAt"]
+    }
+  },
+  "firestore": {
+    "/products/{productId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Catalog products (published items publicly readable; all items readable/writable by verified admin)"
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Product categories (published items publicly readable; admin writable)"
+    },
+    "/homepageSections/{sectionId}": {
+      "schema": { "$ref": "#/entities/HomepageSection" },
+      "description": "Ordered homepage blocks (published sections publicly readable; admin writable)"
+    },
+    "/buyingGuides/{guideId}": {
+      "schema": { "$ref": "#/entities/BuyingGuide" },
+      "description": "Buying guides and comparison tables (published guides publicly readable; admin writable)"
+    },
+    "/ads/{adId}": {
+      "schema": { "$ref": "#/entities/AdSlot" },
+      "description": "Ad banner slots (active slots publicly readable; admin writable)"
+    },
+    "/retailerLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/RetailerLink" },
+      "description": "Retailer directory links (published links publicly readable; admin writable)"
+    },
+    "/customPages/{pageId}": {
+      "schema": { "$ref": "#/entities/CustomPage" },
+      "description": "Custom informational pages (published pages publicly readable; admin writable)"
+    },
+    "/mediaLibrary/{assetId}": {
+      "schema": { "$ref": "#/entities/MediaAsset" },
+      "description": "Admin media library metadata and asset URLs"
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/StoreSettings" },
+      "description": "Singleton public settings document at /settings/public"
+    },
+    "/reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/Review" },
+      "description": "Product comments/reviews linked to an existing product"
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Authorized admin UID registry"
+    }
+  }
+}

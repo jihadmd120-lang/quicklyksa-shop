@@ -1,0 +1,593 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Default-Deny Catch-All
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Hardened Global Helpers
+    // -------------------------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'jihadmd120@gmail.com' ||
+        request.auth.token.email == 'admin@quicklyksa.com'
+      );
+    }
+
+    function isAdminListAllowed() {
+      return isBootstrappedAdminEmail();
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        isBootstrappedAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isNonEmptyStr(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    function isOptStr(data, key, maxLen) {
+      return !(key in data) || (data[key] is string && data[key].size() <= maxLen);
+    }
+
+    function isOptBool(data, key) {
+      return !(key in data) || data[key] is bool;
+    }
+
+    function isOptNum(data, key, minVal) {
+      return !(key in data) || (data[key] is number && data[key] >= minVal);
+    }
+
+    function isValidMediaAttachment(m) {
+      return m is map &&
+        m.keys().hasAll(['url', 'kind']) &&
+        m.keys().hasOnly(['id', 'url', 'kind', 'alt', 'caption', 'posterUrl', 'filename', 'mimeType', 'sizeBytes', 'sourceType']) &&
+        isNonEmptyStr(m.url, 600000) &&
+        m.kind in ['image', 'video'] &&
+        isOptStr(m, 'id', 128) &&
+        isOptStr(m, 'alt', 300) &&
+        isOptStr(m, 'caption', 500) &&
+        isOptStr(m, 'posterUrl', 600000) &&
+        isOptStr(m, 'filename', 240) &&
+        isOptStr(m, 'mimeType', 120) &&
+        isOptNum(m, 'sizeBytes', 0) &&
+        (!('sourceType' in m) || m.sourceType in ['upload', 'external', 'builtin']);
+    }
+
+    // -------------------------------------------------------------------------
+    // Entity Validation Blueprints
+    // -------------------------------------------------------------------------
+    function isValidProduct(data, productId) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'price', 'category', 'categorySlug', 'stock', 'isPublished', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'name', 'slug', 'description', 'shortDescription', 'price', 'discountPrice',
+          'hasAuthorizedPrice', 'hasVerifiedRating', 'category', 'categorySlug', 'stock',
+          'images', 'imageAlts', 'video', 'rating', 'reviewCount', 'isFeatured', 'isPublished',
+          'isNewArrival', 'specs', 'tags', 'createdAt', 'productUrl', 'affiliateUrl',
+          'affiliatePlatform', 'ctaLabel', 'secondaryProductUrl', 'secondaryAffiliateUrl',
+          'secondaryPlatform', 'secondaryCtaLabel', 'extraLinks', 'affiliateCoupon',
+          'affiliateClicks', 'primeEligible', 'noonExpress', 'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        data.id == productId &&
+        isNonEmptyStr(data.name, 240) &&
+        isNonEmptyStr(data.slug, 240) &&
+        data.price is number && data.price >= 0 &&
+        isOptNum(data, 'discountPrice', 0) &&
+        isNonEmptyStr(data.category, 120) &&
+        isNonEmptyStr(data.categorySlug, 120) &&
+        data.stock is number && data.stock >= 0 &&
+        data.isPublished is bool &&
+        isNonEmptyStr(data.createdAt, 64) &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp &&
+        isOptStr(data, 'description', 10000) &&
+        isOptStr(data, 'shortDescription', 600) &&
+        isOptBool(data, 'hasAuthorizedPrice') &&
+        isOptBool(data, 'hasVerifiedRating') &&
+        isOptBool(data, 'isFeatured') &&
+        isOptBool(data, 'isNewArrival') &&
+        isOptBool(data, 'primeEligible') &&
+        isOptBool(data, 'noonExpress') &&
+        (!('rating' in data) || (data.rating is number && data.rating >= 0 && data.rating <= 5)) &&
+        isOptNum(data, 'reviewCount', 0) &&
+        isOptNum(data, 'affiliateClicks', 0) &&
+        (!('images' in data) || (data.images is list && data.images.size() <= 12 && (data.images.size() == 0 || (data.images[0] is string && data.images[0].size() <= 600000)))) &&
+        (!('imageAlts' in data) || (data.imageAlts is list && data.imageAlts.size() <= 12 && (data.imageAlts.size() == 0 || (data.imageAlts[0] is string && data.imageAlts[0].size() <= 300)))) &&
+        (!('video' in data) || isValidMediaAttachment(data.video)) &&
+        (!('specs' in data) || (data.specs is map && data.specs.size() <= 50)) &&
+        (!('tags' in data) || (data.tags is list && data.tags.size() <= 30 && (data.tags.size() == 0 || (data.tags[0] is string && data.tags[0].size() <= 80)))) &&
+        (!('extraLinks' in data) || (data.extraLinks is list && data.extraLinks.size() <= 20 && (data.extraLinks.size() == 0 || data.extraLinks[0] is map))) &&
+        isOptStr(data, 'productUrl', 2000) &&
+        isOptStr(data, 'affiliateUrl', 2000) &&
+        (!('affiliatePlatform' in data) || data.affiliatePlatform in ['Amazon', 'Noon', 'Jarir', 'AliExpress', 'Other']) &&
+        isOptStr(data, 'ctaLabel', 120) &&
+        isOptStr(data, 'secondaryProductUrl', 2000) &&
+        isOptStr(data, 'secondaryAffiliateUrl', 2000) &&
+        (!('secondaryPlatform' in data) || data.secondaryPlatform in ['Amazon', 'Noon', 'Jarir', 'AliExpress', 'Other']) &&
+        isOptStr(data, 'secondaryCtaLabel', 120) &&
+        isOptStr(data, 'affiliateCoupon', 64);
+    }
+
+    function isValidCategory(data, categoryId) {
+      return data.keys().hasAll(['id', 'name', 'slug', 'description', 'iconName', 'itemCount', 'isPublished', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'name', 'slug', 'description', 'iconName', 'itemCount', 'order', 'image', 'isPublished', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.id == categoryId &&
+        isNonEmptyStr(data.name, 120) &&
+        isNonEmptyStr(data.slug, 120) &&
+        data.description is string && data.description.size() <= 600 &&
+        isNonEmptyStr(data.iconName, 60) &&
+        data.itemCount is number && data.itemCount >= 0 &&
+        isOptNum(data, 'order', 0) &&
+        isOptStr(data, 'image', 600000) &&
+        data.isPublished is bool &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidHomepageSection(data, sectionId) {
+      return data.keys().hasAll(['id', 'type', 'title', 'isPublished', 'order', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'type', 'title', 'subtitle', 'bodyText', 'badgeText',
+          'ctaText', 'ctaUrl', 'ctaView', 'secondaryCtaText', 'secondaryCtaView',
+          'secondaryCtaUrl', 'imageUrl', 'media', 'isPublished', 'order',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        data.id == sectionId &&
+        data.type in ['hero', 'categories', 'featured_products', 'all_products', 'buying_guides', 'promo_banner', 'text', 'media_card'] &&
+        data.title is string && data.title.size() <= 300 &&
+        data.isPublished is bool &&
+        data.order is number && data.order >= 0 &&
+        isOptStr(data, 'subtitle', 1000) &&
+        isOptStr(data, 'bodyText', 5000) &&
+        isOptStr(data, 'badgeText', 120) &&
+        isOptStr(data, 'ctaText', 120) &&
+        isOptStr(data, 'ctaUrl', 1000) &&
+        isOptStr(data, 'ctaView', 64) &&
+        isOptStr(data, 'secondaryCtaText', 120) &&
+        isOptStr(data, 'secondaryCtaView', 64) &&
+        isOptStr(data, 'secondaryCtaUrl', 1000) &&
+        isOptStr(data, 'imageUrl', 600000) &&
+        (!('media' in data) || isValidMediaAttachment(data.media)) &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidBuyingGuide(data, guideId) {
+      return data.keys().hasAll(['id', 'title', 'slug', 'summary', 'content', 'isPublished', 'createdAt', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'title', 'slug', 'summary', 'content', 'category', 'coverImage',
+          'media', 'relatedProductId', 'ctaLabel', 'productButtons', 'extraLinks',
+          'comparisonItems', 'isPublished', 'createdAt', 'updatedAt',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        data.id == guideId &&
+        isNonEmptyStr(data.title, 300) &&
+        isNonEmptyStr(data.slug, 240) &&
+        data.summary is string && data.summary.size() <= 1000 &&
+        data.content is string && data.content.size() <= 40000 &&
+        data.isPublished is bool &&
+        isNonEmptyStr(data.createdAt, 64) &&
+        isNonEmptyStr(data.updatedAt, 64) &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp &&
+        isOptStr(data, 'category', 120) &&
+        isOptStr(data, 'coverImage', 600000) &&
+        (!('media' in data) || isValidMediaAttachment(data.media)) &&
+        isOptStr(data, 'relatedProductId', 128) &&
+        isOptStr(data, 'ctaLabel', 160) &&
+        (!('productButtons' in data) || (data.productButtons is list && data.productButtons.size() <= 20 && (data.productButtons.size() == 0 || data.productButtons[0] is map))) &&
+        (!('extraLinks' in data) || (data.extraLinks is list && data.extraLinks.size() <= 20 && (data.extraLinks.size() == 0 || data.extraLinks[0] is map))) &&
+        (!('comparisonItems' in data) || (data.comparisonItems is list && data.comparisonItems.size() <= 20 && (data.comparisonItems.size() == 0 || data.comparisonItems[0] is map)));
+    }
+
+    function isValidAdSlot(data, adId) {
+      return data.keys().hasAll(['id', 'placement', 'title', 'type', 'isActive', 'impressions', 'clicks', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly([
+          'id', 'placement', 'title', 'subtitle', 'type', 'imageUrl', 'media',
+          'ctaText', 'targetUrl', 'badgeText', 'scriptCode', 'isActive',
+          'impressions', 'clicks', 'dimensions', 'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        data.id == adId &&
+        data.placement in ['top_banner', 'mid_feed', 'product_sidebar', 'bottom_banner'] &&
+        isNonEmptyStr(data.title, 200) &&
+        data.type in ['banner', 'adsense'] &&
+        data.isActive is bool &&
+        data.impressions is number && data.impressions >= 0 &&
+        data.clicks is number && data.clicks >= 0 &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp &&
+        isOptStr(data, 'subtitle', 600) &&
+        isOptStr(data, 'imageUrl', 600000) &&
+        (!('media' in data) || isValidMediaAttachment(data.media)) &&
+        isOptStr(data, 'ctaText', 120) &&
+        isOptStr(data, 'targetUrl', 2000) &&
+        isOptStr(data, 'badgeText', 80) &&
+        isOptStr(data, 'scriptCode', 10000) &&
+        isOptStr(data, 'dimensions', 120);
+    }
+
+    function isValidRetailerLink(data, linkId) {
+      return data.keys().hasAll(['id', 'label', 'platform', 'url', 'isPublished', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'label', 'platform', 'url', 'affiliateUrl', 'isPublished', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.id == linkId &&
+        isNonEmptyStr(data.label, 160) &&
+        data.platform in ['Amazon', 'Noon', 'Jarir', 'AliExpress', 'Other'] &&
+        isNonEmptyStr(data.url, 2000) &&
+        isOptStr(data, 'affiliateUrl', 2000) &&
+        data.isPublished is bool &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidCustomPage(data, pageId) {
+      return data.keys().hasAll(['id', 'title', 'slug', 'content', 'isPublished', 'createdAt', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'slug', 'subtitle', 'content', 'media', 'ctaText', 'ctaUrl', 'isPublished', 'createdAt', 'updatedAt', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.id == pageId &&
+        isNonEmptyStr(data.title, 240) &&
+        isNonEmptyStr(data.slug, 200) &&
+        data.content is string && data.content.size() <= 40000 &&
+        data.isPublished is bool &&
+        isNonEmptyStr(data.createdAt, 64) &&
+        isNonEmptyStr(data.updatedAt, 64) &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp &&
+        isOptStr(data, 'subtitle', 500) &&
+        (!('media' in data) || isValidMediaAttachment(data.media)) &&
+        isOptStr(data, 'ctaText', 120) &&
+        isOptStr(data, 'ctaUrl', 2000);
+    }
+
+    function isValidMediaAsset(data, assetId) {
+      return data.keys().hasAll(['id', 'title', 'kind', 'url', 'alt', 'sourceType', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'title', 'kind', 'url', 'alt', 'caption', 'posterUrl', 'filename', 'mimeType', 'sizeBytes', 'sourceType', 'createdAt', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.id == assetId &&
+        isNonEmptyStr(data.title, 200) &&
+        data.kind in ['image', 'video'] &&
+        isNonEmptyStr(data.url, 600000) &&
+        data.alt is string && data.alt.size() <= 300 &&
+        data.sourceType in ['upload', 'external', 'builtin'] &&
+        isNonEmptyStr(data.createdAt, 64) &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp &&
+        isOptStr(data, 'caption', 500) &&
+        isOptStr(data, 'posterUrl', 2000) &&
+        isOptStr(data, 'filename', 240) &&
+        isOptStr(data, 'mimeType', 120) &&
+        isOptNum(data, 'sizeBytes', 0);
+    }
+
+    function isValidStoreSettings(data) {
+      return !('adminPassword' in data) &&
+        !('adminEmail' in data) &&
+        data.keys().hasAll(['storeName', 'primaryCurrency', 'usdToSarRate', 'supportEmail', 'affiliateDisclosure', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly([
+          'storeName', 'tagline', 'brandBadgeText', 'siteDescription', 'logoUrl', 'logoAlt',
+          'faviconUrl', 'primaryCurrency', 'usdToSarRate', 'supportPhone', 'supportEmail',
+          'contactHeading', 'contactIntro', 'contactSupportNote', 'address', 'country',
+          'copyrightText', 'amazonAssociateId', 'amazonAssociateEnrolled', 'amazonAssociateStatement',
+          'noonPartnerCode', 'announcementText', 'announcementEnabled', 'facebookUrl', 'twitterUrl',
+          'whatsappNumber', 'aboutText', 'affiliateDisclosure', 'headerNavItems', 'headerCta',
+          'footerGroups', 'socialLinks', 'hiddenFields', 'builtInPages', 'faqItems',
+          'footerBadges', 'contactDetails', 'promoTexts', 'hideAdminFromNavbar', 'seedRegistry',
+          'serverCreatedAt', 'serverUpdatedAt'
+        ]) &&
+        isNonEmptyStr(data.storeName, 140) &&
+        data.primaryCurrency in ['SAR', 'USD'] &&
+        data.usdToSarRate is number && data.usdToSarRate > 0 && data.usdToSarRate <= 50 &&
+        isNonEmptyStr(data.supportEmail, 160) &&
+        data.affiliateDisclosure is string && data.affiliateDisclosure.size() <= 5000 &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp &&
+        isOptStr(data, 'tagline', 300) &&
+        isOptStr(data, 'brandBadgeText', 120) &&
+        isOptStr(data, 'siteDescription', 600) &&
+        isOptStr(data, 'logoUrl', 600000) &&
+        isOptStr(data, 'logoAlt', 200) &&
+        isOptStr(data, 'faviconUrl', 600000) &&
+        isOptStr(data, 'supportPhone', 60) &&
+        isOptStr(data, 'contactHeading', 200) &&
+        isOptStr(data, 'contactIntro', 600) &&
+        isOptStr(data, 'contactSupportNote', 2000) &&
+        isOptStr(data, 'address', 300) &&
+        isOptStr(data, 'country', 100) &&
+        isOptStr(data, 'copyrightText', 200) &&
+        isOptStr(data, 'amazonAssociateId', 80) &&
+        isOptBool(data, 'amazonAssociateEnrolled') &&
+        isOptStr(data, 'amazonAssociateStatement', 400) &&
+        isOptStr(data, 'noonPartnerCode', 80) &&
+        isOptStr(data, 'announcementText', 500) &&
+        isOptBool(data, 'announcementEnabled') &&
+        isOptStr(data, 'facebookUrl', 500) &&
+        isOptStr(data, 'twitterUrl', 500) &&
+        isOptStr(data, 'whatsappNumber', 60) &&
+        isOptStr(data, 'aboutText', 20000) &&
+        isOptBool(data, 'hideAdminFromNavbar') &&
+        (!('headerNavItems' in data) || (data.headerNavItems is list && data.headerNavItems.size() <= 30 && (data.headerNavItems.size() == 0 || data.headerNavItems[0] is map))) &&
+        (!('headerCta' in data) || data.headerCta is map) &&
+        (!('footerGroups' in data) || (data.footerGroups is list && data.footerGroups.size() <= 10 && (data.footerGroups.size() == 0 || data.footerGroups[0] is map))) &&
+        (!('socialLinks' in data) || (data.socialLinks is list && data.socialLinks.size() <= 20 && (data.socialLinks.size() == 0 || data.socialLinks[0] is map))) &&
+        (!('hiddenFields' in data) || data.hiddenFields is map) &&
+        (!('builtInPages' in data) || data.builtInPages is map) &&
+        (!('faqItems' in data) || (data.faqItems is list && data.faqItems.size() <= 50 && (data.faqItems.size() == 0 || data.faqItems[0] is map))) &&
+        (!('footerBadges' in data) || (data.footerBadges is list && data.footerBadges.size() <= 20 && (data.footerBadges.size() == 0 || data.footerBadges[0] is map))) &&
+        (!('contactDetails' in data) || (data.contactDetails is list && data.contactDetails.size() <= 20 && (data.contactDetails.size() == 0 || data.contactDetails[0] is map))) &&
+        (!('promoTexts' in data) || (data.promoTexts is list && data.promoTexts.size() <= 20 && (data.promoTexts.size() == 0 || data.promoTexts[0] is map))) &&
+        (!('seedRegistry' in data) || data.seedRegistry is map);
+    }
+
+    function isValidReview(data, reviewId) {
+      return data.keys().hasAll(['id', 'productId', 'userName', 'rating', 'comment', 'date', 'verifiedPurchase', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['id', 'productId', 'userName', 'rating', 'comment', 'date', 'verifiedPurchase', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.id == reviewId &&
+        isValidId(data.productId) &&
+        isNonEmptyStr(data.userName, 100) &&
+        data.rating is number && data.rating >= 1 && data.rating <= 5 &&
+        isNonEmptyStr(data.comment, 2000) &&
+        isNonEmptyStr(data.date, 32) &&
+        data.verifiedPurchase is bool &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    function isValidAdminUser(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'role', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'role', 'serverCreatedAt', 'serverUpdatedAt']) &&
+        data.uid == userId &&
+        isNonEmptyStr(data.email, 200) &&
+        data.role == 'admin' &&
+        data.serverCreatedAt is timestamp &&
+        data.serverUpdatedAt is timestamp;
+    }
+
+    // -------------------------------------------------------------------------
+    // Collection Rules
+    // -------------------------------------------------------------------------
+
+    match /test/{docId} {
+      allow get: if docId == 'connection';
+    }
+
+    match /products/{productId} {
+      allow get: if isValidId(productId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(productId) &&
+        isValidProduct(incoming(), productId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(productId) &&
+        isValidProduct(incoming(), productId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'description', 'shortDescription', 'price', 'discountPrice',
+          'hasAuthorizedPrice', 'hasVerifiedRating', 'category', 'categorySlug', 'stock',
+          'images', 'imageAlts', 'video', 'rating', 'reviewCount', 'isFeatured', 'isPublished',
+          'isNewArrival', 'specs', 'tags', 'productUrl', 'affiliateUrl',
+          'affiliatePlatform', 'ctaLabel', 'secondaryProductUrl', 'secondaryAffiliateUrl',
+          'secondaryPlatform', 'secondaryCtaLabel', 'extraLinks', 'affiliateCoupon',
+          'affiliateClicks', 'primeEligible', 'noonExpress', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(productId);
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(categoryId) &&
+        isValidCategory(incoming(), categoryId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(categoryId) &&
+        isValidCategory(incoming(), categoryId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'slug', 'description', 'iconName', 'itemCount', 'order', 'image', 'isPublished', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(categoryId);
+    }
+
+    match /homepageSections/{sectionId} {
+      allow get: if isValidId(sectionId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(sectionId) &&
+        isValidHomepageSection(incoming(), sectionId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(sectionId) &&
+        isValidHomepageSection(incoming(), sectionId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'type', 'title', 'subtitle', 'bodyText', 'badgeText',
+          'ctaText', 'ctaUrl', 'ctaView', 'secondaryCtaText', 'secondaryCtaView',
+          'secondaryCtaUrl', 'imageUrl', 'media', 'isPublished', 'order', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(sectionId);
+    }
+
+    match /buyingGuides/{guideId} {
+      allow get: if isValidId(guideId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(guideId) &&
+        isValidBuyingGuide(incoming(), guideId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(guideId) &&
+        isValidBuyingGuide(incoming(), guideId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'summary', 'content', 'category', 'coverImage',
+          'media', 'relatedProductId', 'ctaLabel', 'productButtons', 'extraLinks',
+          'comparisonItems', 'isPublished', 'updatedAt', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(guideId);
+    }
+
+    match /ads/{adId} {
+      allow get: if isValidId(adId) && (existing().isActive == true || isAdmin());
+      allow list: if resource.data.isActive == true || isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(adId) &&
+        isValidAdSlot(incoming(), adId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(adId) &&
+        isValidAdSlot(incoming(), adId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'placement', 'title', 'subtitle', 'type', 'imageUrl', 'media',
+          'ctaText', 'targetUrl', 'badgeText', 'scriptCode', 'isActive',
+          'impressions', 'clicks', 'dimensions', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(adId);
+    }
+
+    match /retailerLinks/{linkId} {
+      allow get: if isValidId(linkId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(linkId) &&
+        isValidRetailerLink(incoming(), linkId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(linkId) &&
+        isValidRetailerLink(incoming(), linkId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'label', 'platform', 'url', 'affiliateUrl', 'isPublished', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(linkId);
+    }
+
+    match /customPages/{pageId} {
+      allow get: if isValidId(pageId) && (existing().isPublished == true || isAdmin());
+      allow list: if resource.data.isPublished == true || isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(pageId) &&
+        isValidCustomPage(incoming(), pageId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(pageId) &&
+        isValidCustomPage(incoming(), pageId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'slug', 'subtitle', 'content', 'media', 'ctaText', 'ctaUrl',
+          'isPublished', 'updatedAt', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(pageId);
+    }
+
+    match /mediaLibrary/{assetId} {
+      allow get: if isValidId(assetId) && isAdmin();
+      allow list: if isAdminListAllowed();
+      allow create: if isAdmin() && isValidId(assetId) &&
+        isValidMediaAsset(incoming(), assetId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(assetId) &&
+        isValidMediaAsset(incoming(), assetId) &&
+        incoming().id == existing().id &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'kind', 'url', 'alt', 'caption', 'posterUrl', 'filename',
+          'mimeType', 'sizeBytes', 'sourceType', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(assetId);
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'public';
+      allow create: if isAdmin() && settingId == 'public' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && settingId == 'public' &&
+        isValidStoreSettings(incoming()) &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'storeName', 'tagline', 'brandBadgeText', 'siteDescription', 'logoUrl', 'logoAlt',
+          'faviconUrl', 'primaryCurrency', 'usdToSarRate', 'supportPhone', 'supportEmail',
+          'contactHeading', 'contactIntro', 'contactSupportNote', 'address', 'country',
+          'copyrightText', 'amazonAssociateId', 'amazonAssociateEnrolled', 'amazonAssociateStatement',
+          'noonPartnerCode', 'announcementText', 'announcementEnabled', 'facebookUrl', 'twitterUrl',
+          'whatsappNumber', 'aboutText', 'affiliateDisclosure', 'headerNavItems', 'headerCta',
+          'footerGroups', 'socialLinks', 'hiddenFields', 'builtInPages', 'faqItems',
+          'footerBadges', 'contactDetails', 'promoTexts', 'hideAdminFromNavbar', 'seedRegistry',
+          'serverUpdatedAt'
+        ]);
+    }
+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId);
+      allow list: if resource.data.productId >= '' || isAdminListAllowed();
+      allow create: if isVerifiedUser() && isValidId(reviewId) &&
+        isValidReview(incoming(), reviewId) &&
+        incoming().verifiedPurchase == false &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time &&
+        exists(/databases/$(database)/documents/products/$(incoming().productId)) &&
+        get(/databases/$(database)/documents/products/$(incoming().productId)).data.isPublished == true;
+      allow update: if isAdmin() && isValidId(reviewId) &&
+        isValidReview(incoming(), reviewId) &&
+        incoming().id == existing().id &&
+        incoming().productId == existing().productId &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'userName', 'rating', 'comment', 'verifiedPurchase', 'serverUpdatedAt'
+        ]);
+      allow delete: if isAdmin() && isValidId(reviewId);
+    }
+
+    match /admins/{userId} {
+      allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
+      allow create: if isAdmin() && isValidId(userId) &&
+        isValidAdminUser(incoming(), userId) &&
+        incoming().serverCreatedAt == request.time &&
+        incoming().serverUpdatedAt == request.time;
+      allow update: if isAdmin() && isValidId(userId) &&
+        isValidAdminUser(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().serverCreatedAt == existing().serverCreatedAt &&
+        incoming().serverUpdatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['email', 'role', 'serverUpdatedAt']);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+  }
+}
