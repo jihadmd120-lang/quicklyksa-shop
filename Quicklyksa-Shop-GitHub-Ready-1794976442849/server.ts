@@ -9,6 +9,22 @@ import { promisify } from 'util';
 import JSZip from 'jszip';
 import { applyVersionedSeed, SEED_VERSION } from './src/data/seedContent.ts';
 import type { SeedRegistry } from './src/types/index.ts';
+import {
+  applyEnvConfigFallback,
+  ChatbotAdminSettings,
+  checkRateLimit,
+  DEFAULT_CHATBOT_NAME,
+  DEFAULT_WELCOME_MESSAGE,
+  forwardToN8nWebhook,
+  getDefaultChatbotSettings,
+  getDuplicateReply,
+  MAX_CHAT_MESSAGE_LENGTH,
+  rememberMessageReply,
+  toAdminPublicView,
+  toVisitorStatus,
+  validateIncomingAttachment,
+  validateWebhookUrl
+} from './server/chatbotCore.ts';
 
 const execAsync = promisify(exec);
 const __filename = fileURLToPath(import.meta.url);
@@ -38,6 +54,7 @@ const isProd = process.env.NODE_ENV === 'production';
 // Path to shared storage & source files
 const STORE_DATA_JSON_PATH = path.resolve(__dirname, 'src/data/storeData.json');
 const INITIAL_DATA_TS_PATH = path.resolve(__dirname, 'src/data/initialData.ts');
+const CHATBOT_SETTINGS_PATH = path.resolve(__dirname, '.chatbot-settings.json');
 
 // Signing secret for Admin HMAC session tokens
 const SESSION_SECRET =
@@ -706,6 +723,335 @@ async function createServer() {
     }
   });
 
+  // --- API: n8n Chatbot Relay & Admin Settings ---
+  async function readExpressChatbotSettings(): Promise<{
+    settings: ChatbotAdminSettings;
+    rawStored: ChatbotAdminSettings | null;
+    envOverridesActive: boolean;
+  }> {
+    let rawStored: ChatbotAdminSettings | null = null;
+    try {
+      if (fs.existsSync(CHATBOT_SETTINGS_PATH)) {
+        const rawText = await fsPromises.readFile(CHATBOT_SETTINGS_PATH, 'utf-8');
+        rawStored = JSON.parse(rawText) as ChatbotAdminSettings;
+      }
+    } catch {
+      rawStored = null;
+    }
+    const base = rawStored
+      ? { ...getDefaultChatbotSettings(), ...rawStored }
+      : getDefaultChatbotSettings();
+    const { settings, envOverridesActive } = applyEnvConfigFallback(base);
+    return { settings, rawStored, envOverridesActive };
+  }
+
+  async function writeExpressChatbotSettings(next: ChatbotAdminSettings): Promise<void> {
+    await fsPromises.writeFile(CHATBOT_SETTINGS_PATH, JSON.stringify(next, null, 2), 'utf-8');
+  }
+
+  app.get('/api/chatbot/status', async (_req: Request, res: Response) => {
+    const { settings } = await readExpressChatbotSettings();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(toVisitorStatus(settings));
+  });
+
+  app.get('/api/chatbot/message', (_req: Request, res: Response) => {
+    return res.status(405).json({ error: 'Method not allowed. Use POST for chatbot messages.' });
+  });
+
+  app.get('/api/chatbot/test', (_req: Request, res: Response) => {
+    return res.status(405).json({ error: 'Method not allowed. Use POST for webhook tests.' });
+  });
+
+  app.post('/api/chatbot/message', async (req: Request, res: Response) => {
+    try {
+      const { message, sessionId, attachment, clientMessageId } = (req.body || {}) as {
+        message?: unknown;
+        sessionId?: unknown;
+        attachment?: unknown;
+        clientMessageId?: unknown;
+      };
+
+      const cleanMessage = String(message || '').trim();
+      const cleanSessionId = String(sessionId || '').trim();
+      const cleanMsgId = clientMessageId ? String(clientMessageId).trim() : undefined;
+
+      if (!cleanSessionId || cleanSessionId.length < 6) {
+        return res.status(400).json({ error: 'Valid visitor sessionId is required.' });
+      }
+
+      const clientIp =
+        String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() ||
+        req.socket.remoteAddress ||
+        'visitor';
+
+      if (
+        !checkRateLimit(`ip:${clientIp}`, 20, 60_000) ||
+        !checkRateLimit(`sess:${cleanSessionId}`, 15, 60_000)
+      ) {
+        return res.status(429).json({
+          error: 'Too many messages sent in a short time. Please wait a few seconds and try again.'
+        });
+      }
+
+      const duplicateReply = getDuplicateReply(cleanMsgId);
+      if (duplicateReply) {
+        return res.json({ reply: duplicateReply, deduplicated: true });
+      }
+
+      const attachmentCheck = validateIncomingAttachment(attachment);
+      if (!attachmentCheck.valid) {
+        return res.status(400).json({ error: attachmentCheck.error || 'Invalid attachment.' });
+      }
+
+      if (!cleanMessage && !attachmentCheck.attachment) {
+        return res.status(400).json({ error: 'Please enter a message or attach an image.' });
+      }
+      if (cleanMessage.length > MAX_CHAT_MESSAGE_LENGTH) {
+        return res.status(400).json({
+          error: `Message is too long (max ${MAX_CHAT_MESSAGE_LENGTH} characters).`
+        });
+      }
+
+      const { settings, rawStored } = await readExpressChatbotSettings();
+      if (!settings.enabled) {
+        return res.status(503).json({ error: 'The shopping assistant is currently disabled.' });
+      }
+
+      const activeUrl =
+        settings.mode === 'production' ? settings.productionWebhookUrl : settings.testWebhookUrl;
+      if (!activeUrl) {
+        return res
+          .status(503)
+          .json({ error: 'The shopping assistant webhook is not configured yet.' });
+      }
+
+      const relayResult = await forwardToN8nWebhook({
+        webhookUrl: activeUrl,
+        mode: settings.mode,
+        allowedHosts: settings.allowedHosts,
+        authHeaderName: settings.authHeaderName,
+        authHeaderValue: settings.authHeaderValue,
+        message: cleanMessage,
+        sessionId: cleanSessionId,
+        attachment: attachmentCheck.attachment
+      });
+
+      await writeExpressChatbotSettings({
+        ...(rawStored || settings),
+        connectionStatus: relayResult.ok ? 'connected' : 'error',
+        lastTestedAt: new Date().toISOString(),
+        lastSuccessAt: relayResult.ok ? new Date().toISOString() : settings.lastSuccessAt,
+        lastError: relayResult.ok ? null : relayResult.diagnosticError || 'Webhook call failed.',
+        lastHttpStatus: relayResult.httpStatus,
+        updatedAt: new Date().toISOString()
+      });
+
+      if (!relayResult.ok || !relayResult.reply) {
+        return res.status(relayResult.httpStatus === 429 ? 429 : 502).json({
+          error:
+            relayResult.visitorError ||
+            'Unable to reach the shopping assistant right now. Please try again shortly.'
+        });
+      }
+
+      rememberMessageReply(cleanMsgId, relayResult.reply);
+      return res.json({ reply: relayResult.reply, sessionId: cleanSessionId });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      console.error('[ChatbotRelay] Error:', msg);
+      return res.status(500).json({ error: 'Chatbot relay encountered an internal error.' });
+    }
+  });
+
+  app.get('/api/chatbot/settings', requireAdmin, async (_req: Request, res: Response) => {
+    const { settings, envOverridesActive } = await readExpressChatbotSettings();
+    res.setHeader('Cache-Control', 'no-store');
+    return res.json(toAdminPublicView(settings, 'express-file', envOverridesActive));
+  });
+
+  app.post('/api/chatbot/settings', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const { settings: current, rawStored } = await readExpressChatbotSettings();
+      const base = rawStored || current;
+
+      const enabled = typeof body.enabled === 'boolean' ? body.enabled : base.enabled;
+      const mode = body.mode === 'production' || body.mode === 'test' ? body.mode : base.mode;
+      const testWebhookUrl =
+        typeof body.testWebhookUrl === 'string' ? body.testWebhookUrl.trim() : base.testWebhookUrl;
+      const productionWebhookUrl =
+        typeof body.productionWebhookUrl === 'string'
+          ? body.productionWebhookUrl.trim()
+          : base.productionWebhookUrl;
+
+      const explicitAllowedHosts = Array.isArray(body.allowedHosts)
+        ? body.allowedHosts.map(h => String(h).trim().toLowerCase()).filter(Boolean)
+        : typeof body.allowedHosts === 'string'
+        ? body.allowedHosts
+            .split(',')
+            .map(h => h.trim().toLowerCase())
+            .filter(Boolean)
+        : [];
+
+      const derivedHosts: string[] = [];
+      for (const candidateUrl of [testWebhookUrl, productionWebhookUrl]) {
+        if (candidateUrl) {
+          const check = await validateWebhookUrl(candidateUrl, explicitAllowedHosts);
+          if (!check.valid || !check.parsedUrl) {
+            return res.status(400).json({ error: check.error || 'Invalid webhook URL.' });
+          }
+          derivedHosts.push(check.parsedUrl.hostname.toLowerCase());
+        }
+      }
+      const allowedHosts =
+        explicitAllowedHosts.length > 0
+          ? explicitAllowedHosts
+          : Array.from(new Set(derivedHosts));
+
+      const authHeaderName =
+        typeof body.authHeaderName === 'string'
+          ? body.authHeaderName.trim().slice(0, 80)
+          : base.authHeaderName;
+
+      let authHeaderValue = base.authHeaderValue;
+      if (body.clearAuthHeaderValue === true) {
+        authHeaderValue = '';
+      } else if (typeof body.authHeaderValue === 'string' && body.authHeaderValue.trim()) {
+        authHeaderValue = body.authHeaderValue.trim().slice(0, 500);
+      }
+
+      const chatbotName =
+        typeof body.chatbotName === 'string' && body.chatbotName.trim()
+          ? body.chatbotName.trim().slice(0, 80)
+          : DEFAULT_CHATBOT_NAME;
+      const welcomeMessage =
+        typeof body.welcomeMessage === 'string' && body.welcomeMessage.trim()
+          ? body.welcomeMessage.trim().slice(0, 500)
+          : DEFAULT_WELCOME_MESSAGE;
+
+      const activeUrl = mode === 'production' ? productionWebhookUrl : testWebhookUrl;
+      const urlsChanged =
+        testWebhookUrl !== base.testWebhookUrl ||
+        productionWebhookUrl !== base.productionWebhookUrl ||
+        mode !== base.mode;
+
+      const nextStatus = !activeUrl
+        ? 'not_configured'
+        : urlsChanged
+        ? 'not_tested'
+        : base.connectionStatus;
+
+      const nextSettings: ChatbotAdminSettings = {
+        enabled,
+        mode,
+        testWebhookUrl,
+        productionWebhookUrl,
+        allowedHosts,
+        authHeaderName,
+        authHeaderValue,
+        chatbotName,
+        welcomeMessage,
+        connectionStatus: nextStatus,
+        lastSuccessAt: base.lastSuccessAt,
+        lastTestedAt: urlsChanged ? null : base.lastTestedAt,
+        lastError: urlsChanged ? null : base.lastError,
+        lastHttpStatus: urlsChanged ? null : base.lastHttpStatus,
+        updatedAt: new Date().toISOString()
+      };
+
+      await writeExpressChatbotSettings(nextSettings);
+      const effective = applyEnvConfigFallback(nextSettings);
+      return res.json(
+        toAdminPublicView(effective.settings, 'express-file', effective.envOverridesActive)
+      );
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      return res.status(500).json({ error: `Failed to save chatbot settings: ${msg}` });
+    }
+  });
+
+  app.post('/api/chatbot/test', requireAdmin, async (req: Request, res: Response) => {
+    try {
+      const body = (req.body || {}) as Record<string, unknown>;
+      const { settings, rawStored, envOverridesActive } = await readExpressChatbotSettings();
+
+      const testMode =
+        body.mode === 'production' || body.mode === 'test' ? body.mode : settings.mode;
+      const overrideUrl = typeof body.webhookUrl === 'string' ? body.webhookUrl.trim() : '';
+      const targetUrl =
+        overrideUrl ||
+        (testMode === 'production' ? settings.productionWebhookUrl : settings.testWebhookUrl);
+
+      if (!targetUrl) {
+        return res.status(400).json({
+          ok: false,
+          connectionStatus: 'not_configured',
+          error: `No ${testMode === 'production' ? 'Production' : 'Test'} webhook URL is configured yet.`
+        });
+      }
+
+      const hostsForTest = Array.isArray(body.allowedHosts)
+        ? body.allowedHosts.map(h => String(h).trim().toLowerCase()).filter(Boolean)
+        : overrideUrl
+        ? []
+        : settings.allowedHosts;
+
+      const headerName =
+        typeof body.authHeaderName === 'string'
+          ? body.authHeaderName.trim()
+          : settings.authHeaderName;
+      const headerValue =
+        typeof body.authHeaderValue === 'string' && body.authHeaderValue.trim()
+          ? body.authHeaderValue.trim()
+          : settings.authHeaderValue;
+
+      const testPrompt =
+        typeof body.message === 'string' && body.message.trim() ? body.message.trim() : 'hi';
+
+      const result = await forwardToN8nWebhook({
+        webhookUrl: targetUrl,
+        mode: testMode,
+        allowedHosts: hostsForTest,
+        authHeaderName: headerName,
+        authHeaderValue: headerValue,
+        message: testPrompt,
+        sessionId: `admin-test-${Date.now()}`
+      });
+
+      const nowIso = new Date().toISOString();
+      const updatedRecord: ChatbotAdminSettings = {
+        ...(rawStored || settings),
+        mode: testMode,
+        connectionStatus: result.ok ? 'connected' : 'error',
+        lastTestedAt: nowIso,
+        lastSuccessAt: result.ok ? nowIso : settings.lastSuccessAt,
+        lastError: result.ok ? null : result.diagnosticError || 'Connection test failed.',
+        lastHttpStatus: result.httpStatus,
+        updatedAt: nowIso
+      };
+
+      await writeExpressChatbotSettings(updatedRecord);
+      const view = toAdminPublicView(
+        applyEnvConfigFallback(updatedRecord).settings,
+        'express-file',
+        envOverridesActive
+      );
+
+      return res.status(result.ok ? 200 : 502).json({
+        ok: result.ok,
+        reply: result.reply || null,
+        httpStatus: result.httpStatus,
+        latencyMs: result.latencyMs,
+        error: result.diagnosticError || null,
+        settings: view
+      });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Unknown error';
+      return res.status(500).json({ ok: false, error: msg });
+    }
+  });
+
   // --- API: Download Complete Source Code ZIP (Admin Only) ---
   app.get('/api/source-zip', requireAdmin, async (req: Request, res: Response) => {
     try {
@@ -742,6 +1088,8 @@ async function createServer() {
         '.env.local',
         '.env.development',
         '.env.production',
+        '.chatbot-settings.json',
+        '.netlify',
         ...(isGithubMode ? ['dist', 'build'] : [])
       ]);
 
@@ -835,12 +1183,65 @@ Upload the \`dist/\` directory (note: static hosts do not have a Node backend fo
 
   // --- Serve Vite Frontend in Dev or Static in Production ---
   if (!isProd) {
+    if (process.env.ENABLE_HMR !== 'true') {
+      app.get('/@vite/client', (_req: Request, res: Response) => {
+        res.setHeader('Content-Type', 'application/javascript; charset=utf-8');
+        res.setHeader('Cache-Control', 'no-store');
+        return res.send(`
+const sheetsMap = new Map();
+function updateStyle(id, content) {
+  let style = sheetsMap.get(id);
+  if (!style) {
+    style = document.createElement('style');
+    style.setAttribute('type', 'text/css');
+    style.setAttribute('data-vite-dev-id', id);
+    style.textContent = content;
+    document.head.appendChild(style);
+  } else if (style.textContent !== content) {
+    style.textContent = content;
+  }
+  sheetsMap.set(id, style);
+}
+function removeStyle(id) {
+  const style = sheetsMap.get(id);
+  if (style && style.parentNode) {
+    style.parentNode.removeChild(style);
+    sheetsMap.delete(id);
+  }
+}
+function createHotContext() {
+  return {
+    data: {},
+    accept() {},
+    acceptExports() {},
+    dispose() {},
+    prune() {},
+    invalidate() {},
+    decline() {},
+    on() {},
+    off() {},
+    send() {}
+  };
+}
+function injectQuery(url, queryToInject) {
+  if (url[0] !== '.' && url[0] !== '/') return url;
+  const pathname = url.replace(/[?#].*$/, '');
+  const parsed = new URL(url, 'http://vite.dev');
+  return \`\${pathname}?\${queryToInject}\${parsed.search ? '&' + parsed.search.slice(1) : ''}\${parsed.hash || ''}\`;
+}
+class ErrorOverlay extends HTMLElement {}
+export { ErrorOverlay, createHotContext, injectQuery, removeStyle, updateStyle };
+`);
+      });
+    }
+
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
-        hmr: process.env.DISABLE_HMR !== 'true',
-        watch: process.env.DISABLE_HMR === 'true' ? null : {}
+        hmr: process.env.ENABLE_HMR === 'true',
+        ws: process.env.ENABLE_HMR === 'true' ? undefined : false,
+        watch: process.env.ENABLE_HMR === 'true' ? {} : null
       },
       appType: 'spa'
     });

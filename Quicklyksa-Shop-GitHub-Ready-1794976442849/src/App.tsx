@@ -29,6 +29,7 @@ import { BuyingGuidesView } from './views/BuyingGuidesView';
 import { StaticPages } from './views/StaticPages';
 import { AdminDashboardView } from './views/AdminDashboardView';
 import { AdminLoginModal } from './components/AdminLoginModal';
+import { ChatbotWidget } from './components/ChatbotWidget';
 
 interface ParsedRoute {
   view: ActiveView;
@@ -636,6 +637,12 @@ export default function App() {
         onNavigate={handleNavigate}
         onNavigateRoute={handleNavigateRoute}
         onFilterCategory={slug => setSelectedCategoryFilter(slug)}
+      />
+
+      {/* Floating AI Shopping Assistant Widget (Customer-facing pages only) */}
+      <ChatbotWidget
+        isAdminView={activeView === 'admin'}
+        onNavigateRoute={handleNavigateRoute}
       />
 
       {/* Admin Authentication Modal */}

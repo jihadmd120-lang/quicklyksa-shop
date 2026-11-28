@@ -33,6 +33,7 @@ import { SiteBrandingTab } from '../components/admin/SiteBrandingTab';
 import { HeaderFooterTab } from '../components/admin/HeaderFooterTab';
 import { HomepagePagesTab } from '../components/admin/HomepagePagesTab';
 import { MediaLibraryTab } from '../components/admin/MediaLibraryTab';
+import { ChatbotSettingsTab } from '../components/admin/ChatbotSettingsTab';
 import { MediaPickerField } from '../components/admin/MediaPickerField';
 import {
   Package,
@@ -64,7 +65,8 @@ import {
   AlertTriangle,
   Copy,
   Film,
-  FolderGit2
+  FolderGit2,
+  Bot
 } from 'lucide-react';
 
 interface AdminDashboardViewProps {
@@ -90,7 +92,8 @@ type AdminTab =
   | 'products'
   | 'guides'
   | 'ads'
-  | 'media';
+  | 'media'
+  | 'chatbot';
 
 type DeleteTarget =
   | { type: 'product'; id: string; label: string }
@@ -1109,7 +1112,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           { id: 'products', label: `Products (${products.length})`, icon: Package },
           { id: 'guides', label: `Buying Guides (${buyingGuides.length})`, icon: BookOpen },
           { id: 'ads', label: `Ads & Banners (${ads.length})`, icon: Megaphone },
-          { id: 'media', label: `Media (${mediaLibrary.length})`, icon: ImageIcon }
+          { id: 'media', label: `Media (${mediaLibrary.length})`, icon: ImageIcon },
+          { id: 'chatbot', label: 'AI Chatbot', icon: Bot }
         ].map(tab => {
           const Icon = tab.icon;
           return (
@@ -1141,6 +1145,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
           exportError={exportError}
         />
       )}
+
+      {/* TAB 9: AI CHATBOT */}
+      {activeTab === 'chatbot' && <ChatbotSettingsTab />}
 
       {/* TAB 2: HEADER & FOOTER */}
       {activeTab === 'header-footer' && (
