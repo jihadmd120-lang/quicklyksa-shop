@@ -303,7 +303,7 @@ export const ChatbotWidget: React.FC<ChatbotWidgetProps> = ({
   return (
     <div
       dir={isRtl ? 'rtl' : 'ltr'}
-      className="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-40 flex flex-col items-end gap-3 print:hidden"
+      className="fixed bottom-20 right-4 sm:bottom-20 sm:right-5 z-50 flex flex-col items-end gap-3 print:hidden"
     >
       {/* Chat Window */}
       {isOpen && !isMinimized && (
