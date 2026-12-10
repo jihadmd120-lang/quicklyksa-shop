@@ -107,7 +107,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
             alt={product.name}
             loading="lazy"
             referrerPolicy="no-referrer"
-            className="w-full h-full object-cover object-center group-hover:scale-105 transition-transform duration-300"
+            className="w-full h-full object-contain object-center bg-white group-hover:scale-105 transition-transform duration-300"
             onError={() => setImgFailed(true)}
           />
         ) : (
