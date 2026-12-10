@@ -13,6 +13,8 @@ interface ShopViewProps {
   onSelectProduct: (productId: string) => void;
 }
 
+const WINTER_SLUG = 'winter-essentials';
+
 export const ShopView: React.FC<ShopViewProps> = ({
   products,
   categories,
@@ -160,13 +162,22 @@ export const ShopView: React.FC<ShopViewProps> = ({
               <div className="space-y-1.5">
                 {[
                   { id: 'all', label: t('shop.allRetailers') },
-                  { id: 'Amazon', label: t('shop.amazonSa') },
-                  { id: 'Noon', label: t('shop.noonKsa') },
-                  { id: 'Jarir', label: t('shop.jarirBookstore') }
+                  { id: 'Amazon', label: t('shop.amazonSa') }
+                  // Noon KSA and Jarir Bookstore are deactivated for now (no listings yet).
                 ].map(store => (
                   <button
                     key={store.id}
-                    onClick={() => setSelectedStore(store.id)}
+                    onClick={() => {
+                      setSelectedStore(store.id);
+                      // Amazon.sa opens the Winter Essentials collection.
+                      if (store.id === 'Amazon' && categories.some(c => c.slug === WINTER_SLUG && c.isPublished !== false)) {
+                        setActiveCategory(WINTER_SLUG);
+                        const winterPath = `/shop/${WINTER_SLUG}`;
+                        if (window.location.pathname !== winterPath) {
+                          window.history.pushState({}, '', winterPath);
+                        }
+                      }
+                    }}
                     className={`w-full text-start text-xs py-1.5 px-2.5 rounded-lg transition-colors cursor-pointer ${
                       selectedStore === store.id
                         ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300 font-semibold'
@@ -196,7 +207,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                   <span>{t('shop.allCategories')}</span>
                   <span className="font-mono text-[11px]">{publishedProducts.length}</span>
                 </button>
-                {categories.map(cat => {
+                {categories.filter(cat => cat.isPublished !== false).map(cat => {
                   const catCount = publishedProducts.filter(p => p.categorySlug === cat.slug).length;
                   return (
                     <button
