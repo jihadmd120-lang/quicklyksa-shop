@@ -422,6 +422,7 @@ const KNOWN_DEFAULTS_AR: Record<string, string> = {
   'Desk & Peripherals': 'المكتب والملحقات',
   'Power & Fast Charging': 'الشواحن والطاقة السريعة',
   'Gaming & Setup': 'الألعاب وإعداد المكتب',
+  'Winter Essentials': 'مستلزمات الشتاء',
   'Home & Kitchen': 'المنزل والمطبخ',
   'Fitness & Home': 'اللياقة والمنزل',
   'Home & Living': 'المنزل والمعيشة',

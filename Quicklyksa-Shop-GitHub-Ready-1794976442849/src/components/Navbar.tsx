@@ -59,10 +59,25 @@ export const Navbar: React.FC<NavbarProps> = ({
   };
 
   // Single unified header menu config used by BOTH desktop & mobile menus
-  const rawNavItems: NavMenuItem[] =
-    settings.headerNavItems && settings.headerNavItems.length > 0
+  const rawNavItems: NavMenuItem[] = [
+    ...(settings.headerNavItems && settings.headerNavItems.length > 0
       ? settings.headerNavItems
-      : DEFAULT_HEADER_NAV_ITEMS;
+      : DEFAULT_HEADER_NAV_ITEMS)
+  ];
+
+  // Promoted campaign category: always placed right after Home unless an admin item already links to it.
+  const WINTER_URL = '/shop/winter-essentials';
+  if (!rawNavItems.some(item => item.url.trim().toLowerCase() === WINTER_URL)) {
+    rawNavItems.push({
+      id: 'nav-winter',
+      label: 'Winter Essentials',
+      targetType: 'route',
+      url: WINTER_URL,
+      isVisible: true,
+      openInNewTab: false,
+      order: 0.5
+    });
+  }
 
   const visibleNavItems = [...rawNavItems]
     .filter(item => item.isVisible && item.label.trim() && item.url.trim())
@@ -186,6 +201,7 @@ export const Navbar: React.FC<NavbarProps> = ({
             const isExternal = item.targetType === 'external' || item.openInNewTab;
             const active = isNavItemActive(safeUrl);
             const isGuidesHighlight = safeUrl === '/buying-guides';
+            const isPromo = safeUrl.toLowerCase() === WINTER_URL;
             return (
               <a
                 key={item.id}
@@ -200,6 +216,8 @@ export const Navbar: React.FC<NavbarProps> = ({
                     ? isGuidesHighlight
                       ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
                       : 'text-slate-950 dark:text-white font-semibold'
+                    : isPromo
+                    ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
                     : ''
                 }`}
               >
