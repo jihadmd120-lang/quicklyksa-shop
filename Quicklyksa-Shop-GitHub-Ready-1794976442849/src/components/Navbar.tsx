@@ -35,6 +35,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   const { lang, setLang, toggleLang, t, translateDefault } = useLanguage();
   const [searchQuery, setSearchQuery] = useState('');
   const [showSearchResults, setShowSearchResults] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [logoFailed, setLogoFailed] = useState(false);
 
@@ -229,7 +230,15 @@ export const Navbar: React.FC<NavbarProps> = ({
         </nav>
 
         {/* Search Input Box */}
-        <div className="relative hidden md:block flex-1 max-w-xs xl:max-w-sm">
+        {/* Outer box keeps its place in the header; the inner box widens over the menu while searching. */}
+        <div className="relative hidden md:block flex-1 max-w-xs xl:max-w-sm h-[34px]">
+          <div
+            className={`absolute end-0 top-0 transition-all duration-200 ${
+              searchFocused || (showSearchResults && searchQuery.trim().length > 0)
+                ? 'w-[min(26rem,calc(100vw-2rem))] z-50'
+                : 'w-full'
+            }`}
+          >
           <div className="relative">
             <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
             <input
@@ -239,7 +248,11 @@ export const Navbar: React.FC<NavbarProps> = ({
                 setSearchQuery(e.target.value);
                 setShowSearchResults(true);
               }}
-              onFocus={() => setShowSearchResults(true)}
+              onFocus={() => {
+                setShowSearchResults(true);
+                setSearchFocused(true);
+              }}
+              onBlur={() => setSearchFocused(false)}
               placeholder={t('nav.searchPlaceholder')}
               aria-label={t('nav.searchPlaceholder')}
               className="w-full bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs ps-9 pe-8 py-2 rounded-lg border border-transparent focus:border-slate-300 dark:focus:border-slate-700 focus:bg-white dark:focus:bg-slate-950 outline-none transition-all placeholder:text-slate-600 dark:placeholder:text-slate-400"
@@ -316,6 +329,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               )}
             </div>
           )}
+          </div>
         </div>
 
         {/* Zone 3: Header CTA, Language Selector, Currency, Theme & Mobile Menu Actions */}

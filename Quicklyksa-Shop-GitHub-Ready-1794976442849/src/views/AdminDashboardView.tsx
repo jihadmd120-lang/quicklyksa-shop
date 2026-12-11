@@ -21,6 +21,7 @@ import {
   GuideProductButton
 } from '../types';
 import { processAndUploadImage } from '../utils/imageUpload';
+import { compareByDisplayOrder, getManualOrder, withManualOrder } from '../utils/productOrder';
 import {
   sanitizePublicUrl,
   validateExternalHttpsUrl,
@@ -66,7 +67,8 @@ import {
   Copy,
   Film,
   FolderGit2,
-  Bot
+  Bot,
+  GripVertical
 } from 'lucide-react';
 
 interface AdminDashboardViewProps {
@@ -121,6 +123,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('site-branding');
   const [productSearch, setProductSearch] = useState('');
+  // Drag-to-reorder state for the Products list (mouse and touch).
+  const [orderDraft, setOrderDraft] = useState<string[] | null>(null);
+  const [dragProductId, setDragProductId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [replacementCategoryId, setReplacementCategoryId] = useState<string>('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -287,6 +292,57 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     });
     setProdSpecRows([]);
     setIsProductModalOpen(true);
+  };
+
+  const sortedProductsForAdmin = [...products].sort(compareByDisplayOrder);
+
+  const commitProductOrder = (ids: string[]) => {
+    ids.forEach((id, idx) => {
+      const prod = products.find(p => p.id === id);
+      if (!prod) return;
+      const order = (idx + 1) * 10;
+      if (getManualOrder(prod) !== order) {
+        storeService.saveProduct(withManualOrder(prod, order));
+      }
+    });
+  };
+
+  const moveProductByStep = (id: string, step: number) => {
+    const ids = sortedProductsForAdmin.map(p => p.id);
+    const from = ids.indexOf(id);
+    const to = from + step;
+    if (from < 0 || to < 0 || to >= ids.length) return;
+    ids.splice(from, 1);
+    ids.splice(to, 0, id);
+    commitProductOrder(ids);
+  };
+
+  const handleDragHandleDown = (e: React.PointerEvent<HTMLElement>, id: string) => {
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragProductId(id);
+    setOrderDraft(sortedProductsForAdmin.map(p => p.id));
+  };
+
+  const handleDragHandleMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (!dragProductId || !orderDraft) return;
+    const el = document.elementFromPoint(e.clientX, e.clientY);
+    const row = el?.closest('tr[data-product-id]') as HTMLElement | null;
+    const overId = row?.dataset.productId;
+    if (!overId || overId === dragProductId) return;
+    const next = [...orderDraft];
+    const from = next.indexOf(dragProductId);
+    const to = next.indexOf(overId);
+    if (from < 0 || to < 0) return;
+    next.splice(from, 1);
+    next.splice(to, 0, dragProductId);
+    setOrderDraft(next);
+  };
+
+  const handleDragHandleUp = () => {
+    if (orderDraft) commitProductOrder(orderDraft);
+    setOrderDraft(null);
+    setDragProductId(null);
   };
 
   const handleOpenEditProduct = (prod: Product) => {
@@ -1391,6 +1447,9 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <p className="text-xs text-slate-500">
                 Add, edit, duplicate, publish/hide, feature, attach images/videos, or configure custom CTA labels and external links.
               </p>
+              <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
+                Drag the ⋮⋮ handle (or use the arrows) to set the order products appear on the shop pages.
+              </p>
             </div>
 
             <div className="flex items-center gap-3 w-full sm:w-auto">
@@ -1450,6 +1509,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
               <table className="w-full text-xs text-left">
                 <thead className="bg-slate-50 dark:bg-slate-950 text-slate-400 uppercase font-mono text-[10px]">
                   <tr>
+                    <th className="p-3 w-16">Order</th>
                     <th className="p-3">Product</th>
                     <th className="p-3">Retailer</th>
                     <th className="p-3">Status</th>
@@ -1458,12 +1518,59 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {products
+                  {(orderDraft
+                    ? orderDraft
+                        .map(id => products.find(p => p.id === id))
+                        .filter((p): p is Product => Boolean(p))
+                    : sortedProductsForAdmin
+                  )
                     .filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()))
-                    .map(p => {
+                    .map((p, rowIdx, rows) => {
                       const activeUrl = p.affiliateUrl?.trim() || p.productUrl?.trim() || '';
+                      const canReorder = !productSearch.trim();
                       return (
-                        <tr key={p.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/40">
+                        <tr
+                          key={p.id}
+                          data-product-id={p.id}
+                          className={`hover:bg-slate-50 dark:hover:bg-slate-800/40 ${
+                            dragProductId === p.id ? 'bg-emerald-50 dark:bg-emerald-950/40 opacity-80' : ''
+                          }`}
+                        >
+                          <td className="p-3 align-middle">
+                            {canReorder && (
+                              <div className="flex items-center gap-1">
+                                <span
+                                  onPointerDown={e => handleDragHandleDown(e, p.id)}
+                                  onPointerMove={handleDragHandleMove}
+                                  onPointerUp={handleDragHandleUp}
+                                  onPointerCancel={handleDragHandleUp}
+                                  style={{ touchAction: 'none' }}
+                                  className="p-1.5 rounded-md text-slate-400 hover:text-emerald-600 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-grab active:cursor-grabbing select-none"
+                                  title="Drag to reorder"
+                                >
+                                  <GripVertical className="w-4 h-4" />
+                                </span>
+                                <div className="flex flex-col">
+                                  <button
+                                    onClick={() => moveProductByStep(p.id, -1)}
+                                    disabled={rowIdx === 0}
+                                    className="p-0.5 text-slate-400 hover:text-emerald-600 disabled:opacity-30 cursor-pointer"
+                                    title="Move up"
+                                  >
+                                    <ArrowUp className="w-3 h-3" />
+                                  </button>
+                                  <button
+                                    onClick={() => moveProductByStep(p.id, 1)}
+                                    disabled={rowIdx === rows.length - 1}
+                                    className="p-0.5 text-slate-400 hover:text-emerald-600 disabled:opacity-30 cursor-pointer"
+                                    title="Move down"
+                                  >
+                                    <ArrowDown className="w-3 h-3" />
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </td>
                           <td className="p-3 flex items-center gap-3">
                             <img
                               src={

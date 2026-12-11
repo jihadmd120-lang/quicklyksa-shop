@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
+import { compareByDisplayOrder } from '../utils/productOrder';
 import { Product, Category, Currency, StoreSettings } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { useLanguage } from '../context/LanguageContext';
@@ -15,25 +16,6 @@ interface ShopViewProps {
 
 const WINTER_SLUG = 'winter-essentials';
 
-// Display order on the Winter Essentials page: warm clothing first, then blankets,
-// heaters, kitchen, everything else, and camping/headlamp items last.
-// Each keyword's position in this list is its rank; the first match wins.
-const WINTER_ORDER: { group: number; keywords: string[] }[] = [
-  { group: 6, keywords: ['headlamp', 'head lamp', 'lantern', 'tent', 'camping'] },
-  { group: 0, keywords: ['glove', 'sock', 'beanie', 'jacket', 'puffer', 'hoodie', 'thermal underwear', 'thermal set', 'slipper'] },
-  { group: 1, keywords: ['blanket', 'sherpa', 'heated cape', 'throw'] },
-  { group: 2, keywords: ['heater', 'hand warmer', 'warmer'] },
-  { group: 3, keywords: ['flask', 'thermos', 'kettle', 'coffee', 'tea', 'grill', 'bottle'] }
-];
-
-const winterRank = (name: string = ''): number => {
-  const n = name.toLowerCase();
-  for (const { group, keywords } of WINTER_ORDER) {
-    const idx = keywords.findIndex(k => n.includes(k));
-    if (idx !== -1) return group * 100 + idx;
-  }
-  return 5 * 100; // other items
-};
 
 export const ShopView: React.FC<ShopViewProps> = ({
   products,
@@ -96,15 +78,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
         if (sortBy === 'price-asc') return priceA - priceB;
         if (sortBy === 'price-desc') return priceB - priceA;
         if (sortBy === 'newest') return dateB - dateA;
-        if (activeCategory === WINTER_SLUG) {
-          const rankA = winterRank(a.name);
-          const rankB = winterRank(b.name);
-          if (rankA !== rankB) return rankA - rankB;
-        }
-        if (Boolean(b.isFeatured) !== Boolean(a.isFeatured)) {
-          return b.isFeatured ? 1 : -1;
-        }
-        return dateB - dateA;
+        return compareByDisplayOrder(a, b);
       });
   }, [publishedProducts, activeCategory, selectedStore, maxPrice, hasCustomPriceFilter, sortBy]);
 
