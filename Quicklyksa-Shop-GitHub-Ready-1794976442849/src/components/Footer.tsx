@@ -254,7 +254,8 @@ export const Footer: React.FC<FooterProps> = ({
                 {t('footer.allProducts')}
               </a>
             </li>
-            {visibleCategories.slice(0, 6).map(cat => (
+            {/* Only Winter Essentials is listed for now; other categories are hidden. */}
+            {visibleCategories.filter(cat => cat.slug === 'winter-essentials').map(cat => (
               <li key={cat.id}>
                 <a
                   href={`/shop/${encodeURIComponent(cat.slug)}`}
