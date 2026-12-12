@@ -30,6 +30,7 @@ import { StaticPages } from './views/StaticPages';
 import { AdminDashboardView } from './views/AdminDashboardView';
 import { AdminLoginModal } from './components/AdminLoginModal';
 import { ChatbotWidget } from './components/ChatbotWidget';
+import { applyPreviewDemo } from './utils/previewDemo';
 
 interface ParsedRoute {
   view: ActiveView;
@@ -153,6 +154,8 @@ function buildRoutePath(
 export default function App() {
   // Store Data States
   const [products, setProducts] = useState<Product[]>(storeService.getProducts());
+  // Public pages get the products through this (adds sample badges only in a local preview build).
+  const publicProducts = React.useMemo(() => applyPreviewDemo(products), [products]);
   const [categories, setCategories] = useState<Category[]>(storeService.getCategories());
   const [homepageSections, setHomepageSections] = useState<HomepageSection[]>(
     storeService.getHomepageSections()
@@ -507,7 +510,7 @@ export default function App() {
         onToggleCurrency={() => setCurrency(c => (c === 'SAR' ? 'USD' : 'SAR'))}
         isDark={isDark}
         onToggleDark={() => setIsDark(d => !d)}
-        products={products}
+        products={publicProducts}
         publishedGuidesCount={publishedGuidesCount}
       />
 
@@ -515,7 +518,7 @@ export default function App() {
       <main className="flex-1">
         {activeView === 'home' && (
           <StorefrontView
-            products={products}
+            products={publicProducts}
             categories={categories}
             homepageSections={homepageSections}
             buyingGuides={buyingGuides}
@@ -537,7 +540,7 @@ export default function App() {
 
         {activeView === 'shop' && (
           <ShopView
-            products={products}
+            products={publicProducts}
             categories={categories}
             currency={currency}
             settings={settings}
@@ -549,7 +552,7 @@ export default function App() {
         {activeView === 'product-detail' && currentProduct && (
           <ProductDetailView
             product={currentProduct}
-            allProducts={products}
+            allProducts={publicProducts}
             currency={currency}
             settings={settings}
             reviews={storeService.getReviewsForProduct(currentProduct.id)}
@@ -561,7 +564,7 @@ export default function App() {
         {(activeView === 'buying-guides' || activeView === 'guide-detail') && (
           <BuyingGuidesView
             guides={buyingGuides}
-            products={products}
+            products={publicProducts}
             selectedGuideId={activeView === 'guide-detail' ? selectedGuideId : undefined}
             onSelectGuide={id => handleNavigate('guide-detail', id)}
             onSelectProduct={id => handleNavigate('product-detail', id)}
@@ -589,7 +592,7 @@ export default function App() {
             </div>
           ) : (
             <StorefrontView
-              products={products}
+              products={publicProducts}
               categories={categories}
               homepageSections={homepageSections}
               buyingGuides={buyingGuides}

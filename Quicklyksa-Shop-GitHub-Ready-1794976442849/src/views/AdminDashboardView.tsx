@@ -32,6 +32,10 @@ import {
   withTag,
   BEST_SELLER_TAG,
   DEAL_TAG,
+  TRENDING_TAG,
+  UNDER_50_TAG,
+  UNDER_100_TAG,
+  GIFT_TAG,
   displayCategoryName
 } from '../utils/productOrder';
 import {
@@ -2472,6 +2476,64 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                   />
                   <span>🔥 Deal / Discount badge (عرض)</span>
                 </label>
+              </div>
+
+              {/* Homepage badges & collections */}
+              <div className="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+                <p className="font-bold">Homepage sections &amp; badges</p>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                  {[
+                    { tag: TRENDING_TAG, label: '🔥 Trending in KSA badge' },
+                    { tag: UNDER_50_TAG, label: '💸 Under 50 SAR section' },
+                    { tag: UNDER_100_TAG, label: '💰 Under 100 SAR section' },
+                    { tag: GIFT_TAG, label: '🎁 Gift Ideas section' }
+                  ].map(opt => (
+                    <label key={opt.tag} className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={hasTag(prodForm as Product, opt.tag)}
+                        onChange={e => setProdForm(withTag(prodForm as Product, opt.tag, e.target.checked))}
+                        className="w-4 h-4 accent-emerald-600"
+                      />
+                      <span>{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="pt-2 border-t border-slate-200 dark:border-slate-800 space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer font-semibold">
+                    <input
+                      type="checkbox"
+                      checked={Boolean(prodForm.hasVerifiedRating)}
+                      onChange={e => setProdForm({ ...prodForm, hasVerifiedRating: e.target.checked })}
+                      className="w-4 h-4 accent-amber-500"
+                    />
+                    <span>★ Show Amazon rating on the card (copy it from the Amazon page)</span>
+                  </label>
+                  <div className="grid grid-cols-2 gap-3 max-w-sm">
+                    <div>
+                      <label className="block font-semibold mb-1">Stars (0–5)</label>
+                      <input
+                        type="number"
+                        min="0"
+                        max="5"
+                        step="0.1"
+                        value={prodForm.rating ?? 0}
+                        onChange={e => setProdForm({ ...prodForm, rating: Math.min(5, Math.max(0, Number(e.target.value))) })}
+                        className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold mb-1">Number of ratings</label>
+                      <input
+                        type="number"
+                        min="0"
+                        value={prodForm.reviewCount ?? 0}
+                        onChange={e => setProdForm({ ...prodForm, reviewCount: Math.max(0, Number(e.target.value)) })}
+                        className="w-full p-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 font-mono"
+                      />
+                    </div>
+                  </div>
+                </div>
               </div>
 
               <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">

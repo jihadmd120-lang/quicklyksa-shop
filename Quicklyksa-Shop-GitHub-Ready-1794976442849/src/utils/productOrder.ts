@@ -116,3 +116,36 @@ export const displayCategoryName = (name: string = '', slug: string = ''): strin
   }
   return name;
 };
+
+// Extra badges / homepage collections chosen in the product editor.
+export const TRENDING_TAG = '__badge:trending';
+export const UNDER_50_TAG = '__collection:under50';
+export const UNDER_100_TAG = '__collection:under100';
+export const GIFT_TAG = '__collection:gift';
+
+// "Today's best deals": a different set every day (changes at midnight Saudi time),
+// so returning visitors see something new. Deterministic: everyone sees the same set that day.
+export const KSA_OFFSET_MS = 3 * 60 * 60 * 1000;
+export const ksaDayNumber = (now: number = Date.now()) =>
+  Math.floor((now + KSA_OFFSET_MS) / 86400000);
+export const msUntilNextKsaMidnight = (now: number = Date.now()) =>
+  86400000 - ((now + KSA_OFFSET_MS) % 86400000);
+
+export const pickDailyDeals = (pool: Product[], count: number, day: number = ksaDayNumber()): Product[] => {
+  if (pool.length <= count) return pool;
+  // Simple seeded shuffle (mulberry32) keyed by the day number.
+  let seed = day >>> 0;
+  const rand = () => {
+    seed = (seed + 0x6d2b79f5) >>> 0;
+    let t = seed;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const arr = [...pool];
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(rand() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr.slice(0, count);
+};

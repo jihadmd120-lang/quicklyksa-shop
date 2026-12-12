@@ -5,7 +5,7 @@ import { storeService } from '../services/storeService';
 import { resolveOutboundMerchantUrl } from '../utils/urlAndMedia';
 import { useLanguage } from '../context/LanguageContext';
 import { Star, ExternalLink, Eye, Headphones } from 'lucide-react';
-import { BEST_SELLER_TAG, DEAL_TAG, hasTag, displayCategoryName } from '../utils/productOrder';
+import { BEST_SELLER_TAG, DEAL_TAG, TRENDING_TAG, hasTag, displayCategoryName } from '../utils/productOrder';
 
 interface ProductCardProps {
   product: Product;
@@ -91,6 +91,37 @@ export const ProductCard: React.FC<ProductCardProps> = ({
 
   const isBestSeller = hasTag(product, BEST_SELLER_TAG);
   const isDeal = hasTag(product, DEAL_TAG);
+  const isTrending = hasTag(product, TRENDING_TAG);
+
+  // One-line Amazon rating (only when "Show rating" is ticked in Admin).
+  const formatCount = (n: number) => (n >= 1000 ? `${(n / 1000).toFixed(1).replace(/\.0$/, '')}k` : String(n));
+  const renderRatingLine = (size: 'sm' | 'md') => {
+    if (!showRating) return null;
+    const full = Math.round(product.rating);
+    return (
+      <div className={`flex items-center gap-1 ${size === 'sm' ? 'text-[10px]' : 'text-[11px]'} leading-none`}>
+        <span className="text-amber-400 tracking-tight">
+          {'★'.repeat(full)}
+          <span className="text-slate-300 dark:text-slate-600">{'★'.repeat(Math.max(0, 5 - full))}</span>
+        </span>
+        <span className="font-semibold text-slate-700 dark:text-slate-300">{product.rating.toFixed(1)}</span>
+        <span className="text-slate-400">({formatCount(product.reviewCount)})</span>
+      </div>
+    );
+  };
+
+  const renderTrending = (size: 'sm' | 'md') =>
+    isTrending ? (
+      <span
+        className={`absolute z-10 bg-slate-950/85 text-orange-300 font-bold ${
+          size === 'sm'
+            ? 'top-1.5 end-1.5 text-[8.5px] px-1 py-0.5 rounded'
+            : 'bottom-1.5 end-1.5 text-[10px] px-1.5 py-0.5 rounded-md'
+        }`}
+      >
+        🔥 Trending
+      </span>
+    ) : null;
   const categoryLabel = translateDefault(displayCategoryName(product.category, product.categorySlug));
 
   const openProduct = (e: React.MouseEvent) => {
@@ -184,6 +215,8 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <h3 className="text-[11px] sm:text-xs font-semibold leading-snug text-slate-900 dark:text-white line-clamp-2 min-h-[2.5em]">
             {product.name}
           </h3>
+          {renderRatingLine('sm')}
+          {isTrending && <p className="text-[9.5px] font-bold text-orange-400 leading-none">🔥 Trending in KSA</p>}
           {renderPriceLine(false)}
         </div>
       </a>
@@ -211,7 +244,12 @@ export const ProductCard: React.FC<ProductCardProps> = ({
               {product.name}
             </a>
           </h3>
-          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">{categoryLabel}</p>
+          {showRating ? (
+            <div className="mt-1">{renderRatingLine('md')}</div>
+          ) : (
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">{categoryLabel}</p>
+          )}
+          {isTrending && <p className="text-[10px] font-bold text-orange-400 mt-0.5">🔥 Trending in KSA</p>}
           <div className="mt-1">{renderPriceLine(true)}</div>
           {targetUrl ? (
             <a
@@ -272,6 +310,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         {/* Discount / Deal and Best Seller badges */}
         {renderDealBadge('md')}
         {renderBestSeller('md')}
+        {renderTrending('md')}
 
         {/* Store tag on top end */}
         <span className="absolute top-2.5 end-2.5 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-mono font-semibold px-2 py-0.5 rounded">

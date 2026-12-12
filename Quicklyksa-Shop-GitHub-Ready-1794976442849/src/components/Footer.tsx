@@ -154,7 +154,8 @@ export const Footer: React.FC<FooterProps> = ({
               {settings.storeName || DEFAULT_SITE_BRANDING.storeName}
             </span>
           </div>
-          {!hidden.tagline && settings.tagline?.trim() && (
+          {/* old gadget-directory tagline is no longer shown */}
+          {!hidden.tagline && settings.tagline?.trim() && !/gadget/i.test(settings.tagline) && (
             <p className="text-xs text-slate-400 leading-relaxed max-w-sm">
               {translateDefault(settings.tagline)}
             </p>

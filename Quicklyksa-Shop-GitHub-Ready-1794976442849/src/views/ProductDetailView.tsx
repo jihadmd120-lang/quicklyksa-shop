@@ -5,7 +5,8 @@ import { sanitizePublicUrl, resolveOutboundMerchantUrl } from '../utils/urlAndMe
 import { MediaRenderer } from '../components/MediaRenderer';
 import { storeService } from '../services/storeService';
 import { useLanguage } from '../context/LanguageContext';
-import { displayCategoryName } from '../utils/productOrder';
+import { displayCategoryName, compareByDisplayOrder } from '../utils/productOrder';
+import { ProductCard } from '../components/ProductCard';
 import {
   Star,
   ArrowLeft,
@@ -83,9 +84,15 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
     product.rating > 0 &&
     productReviews.length > 0;
 
-  const relatedProducts = allProducts
-    .filter(p => p.isPublished && p.categorySlug === product.categorySlug && p.id !== product.id)
-    .slice(0, 3);
+  // "You may also like": same category first, then other products, so visitors keep browsing.
+  const otherPublished = allProducts.filter(p => p.isPublished && p.id !== product.id).sort(compareByDisplayOrder);
+  const relatedProducts = [
+    ...otherPublished.filter(p => p.categorySlug === product.categorySlug),
+    ...otherPublished.filter(p => p.categorySlug !== product.categorySlug)
+  ].slice(0, 6);
+
+  const shareUrl = typeof window !== 'undefined' ? window.location.href.split('?')[0] : '';
+  const whatsappHref = `https://wa.me/?text=${encodeURIComponent(`${product.name}\n${shareUrl}`)}`;
 
   const handleReviewSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -338,6 +345,19 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
               </div>
             )}
 
+            {/* Share with friends on WhatsApp */}
+            <a
+              href={whatsappHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="w-full py-3 px-6 rounded-xl font-bold text-sm bg-[#25D366] hover:bg-[#1ebe5b] text-white flex items-center justify-center gap-2"
+            >
+              <svg viewBox="0 0 24 24" className="w-4 h-4 fill-current" aria-hidden="true">
+                <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2Zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.6.5-.1 1.5-.6 1.7-1.2.2-.6.2-1.1.2-1.2-.1-.1-.3-.2-.5-.3Z" />
+              </svg>
+              <span>Share on WhatsApp</span>
+            </a>
+
             {/* Secondary store comparison button (if available) */}
             {secondaryResolution.url && (
               <div className="space-y-1">
@@ -567,45 +587,26 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
         </div>
       </div>
 
-      {/* Related Products */}
+      {/* You may also like */}
       {relatedProducts.length > 0 && (
-        <div className="space-y-4 pt-6 border-t border-slate-200 dark:border-slate-800">
-          <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            {t('product.moreInCategory', { category: translateDefault(displayCategoryName(product.category, product.categorySlug)) })}
+        <div className="space-y-3 pt-6 border-t border-slate-200 dark:border-slate-800">
+          <h2 className="text-base sm:text-lg font-extrabold text-slate-900 dark:text-white">
+            You may also like
+            <span className="block text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5" lang="ar">
+              قد يعجبك أيضاً
+            </span>
           </h2>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
-            {relatedProducts.map(rel => {
-              const relShowPrice =
-                !(rel.affiliatePlatform === 'Amazon' && !rel.hasAuthorizedPrice) &&
-                rel.price > 0;
-              return (
-                <div
-                  key={rel.id}
-                  onClick={() => onSelectProduct(rel.id)}
-                  className="p-3.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 hover:shadow-md transition-all cursor-pointer flex gap-3 items-center group"
-                >
-                  <img
-                    src={(rel.images[0] || '/images/hero.jpg').replace('/src/assets/images/', '/images/')}
-                    alt={rel.name}
-                    className="w-16 h-16 object-cover rounded-lg bg-slate-100 dark:bg-slate-800 shrink-0"
-                  />
-                  <div className="flex-1 min-w-0">
-                    <h4 className="text-xs font-semibold text-slate-900 dark:text-white truncate group-hover:text-emerald-600">
-                      {rel.name}
-                    </h4>
-                    <p className="text-[11px] text-slate-500 font-mono mt-0.5">
-                      {relShowPrice
-                        ? formatPrice(rel.discountPrice || rel.price, currency, settings.usdToSarRate)
-                        : rel.affiliatePlatform === 'Amazon'
-                        ? t('product.checkAmazonSa')
-                        : t('product.viewOnPlatform', {
-                            platform: translateDefault(rel.affiliatePlatform)
-                          })}
-                    </p>
-                  </div>
-                </div>
-              );
-            })}
+          <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
+            {relatedProducts.map(rel => (
+              <ProductCard
+                key={rel.id}
+                product={rel}
+                currency={currency}
+                usdRate={settings.usdToSarRate}
+                onSelect={onSelectProduct}
+                variant="compact"
+              />
+            ))}
           </div>
         </div>
       )}

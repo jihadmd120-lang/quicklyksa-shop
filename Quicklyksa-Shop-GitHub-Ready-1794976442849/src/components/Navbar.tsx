@@ -459,7 +459,9 @@ export const Navbar: React.FC<NavbarProps> = ({
             <span>{lang === 'en' ? 'العربية' : 'English'}</span>
           </button>
 
+          {/* SAR / USD switch removed: Saudi shoppers only need SAR */}
           <button
+            hidden
             onClick={onToggleCurrency}
             title={t('nav.switchCurrencyTitle')}
             className="px-1.5 sm:px-2.5 py-1.5 text-[11px] sm:text-xs font-mono font-medium rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-slate-800 dark:text-slate-200 hover:border-slate-400 transition-colors cursor-pointer whitespace-nowrap"

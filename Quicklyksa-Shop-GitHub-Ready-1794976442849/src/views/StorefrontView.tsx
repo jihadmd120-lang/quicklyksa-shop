@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Product,
   Category,
@@ -19,8 +19,37 @@ import {
   displayCategoryName,
   WINTER_SLUG,
   WINTER_DISPLAY_NAME,
-  WINTER_DISPLAY_NAME_AR
+  WINTER_DISPLAY_NAME_AR,
+  hasTag,
+  DEAL_TAG,
+  UNDER_50_TAG,
+  UNDER_100_TAG,
+  GIFT_TAG,
+  pickDailyDeals,
+  msUntilNextKsaMidnight
 } from '../utils/productOrder';
+
+// Live "new deals in HH:MM:SS" countdown to the next daily refresh (midnight Saudi time).
+const DealsCountdown: React.FC = () => {
+  const [left, setLeft] = useState(() => msUntilNextKsaMidnight());
+  useEffect(() => {
+    const id = window.setInterval(() => setLeft(msUntilNextKsaMidnight()), 1000);
+    return () => window.clearInterval(id);
+  }, []);
+  const total = Math.floor(left / 1000);
+  const pad = (n: number) => String(n).padStart(2, '0');
+  const parts = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60];
+  return (
+    <span className="inline-flex items-center gap-1 font-mono tabular-nums">
+      {parts.map((n, i) => (
+        <React.Fragment key={i}>
+          <span className="bg-red-600 text-white rounded px-1.5 py-0.5 text-xs sm:text-sm font-extrabold">{pad(n)}</span>
+          {i < 2 && <span className="text-red-500 font-bold">:</span>}
+        </React.Fragment>
+      ))}
+    </span>
+  );
+};
 import {
   ArrowRight,
   Sparkles,
@@ -214,6 +243,26 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           ? translateDefault(section.badgeText)
           : '';
         const heroImageSrc = resolveMediaSrc(sectionMedia?.url) || '/images/hero.jpg';
+        // With the old gadget banner, the picture is replaced by a collage of our own winter products.
+        const collageProducts = isOldGadgetHero
+          ? (winterProducts.length >= 4 ? winterProducts : publishedProducts).filter(p => p.images?.[0]).slice(0, 4)
+          : [];
+        const useCollage = collageProducts.length >= 4 && sectionMedia?.kind !== 'video';
+        const renderCollage = (tileClass: string) => (
+          <div className="absolute inset-0 grid grid-cols-4 gap-1.5 p-1.5 bg-gradient-to-br from-cyan-900 via-teal-800 to-emerald-700">
+            {collageProducts.map(p => (
+              <div key={p.id} className={`bg-white rounded-lg overflow-hidden flex items-center justify-center ${tileClass}`}>
+                <img
+                  src={p.images[0].replace('/src/assets/images/', '/images/')}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-full h-full object-contain p-1"
+                />
+              </div>
+            ))}
+            <span className="absolute bottom-1 end-2 text-5xl text-white/30 select-none" aria-hidden="true">❄</span>
+          </div>
+        );
 
         return (
           <section key={section.id} className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
@@ -222,6 +271,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <div className="relative aspect-[16/9] w-full bg-slate-950">
                 {sectionMedia?.kind === 'video' ? (
                   <MediaRenderer media={sectionMedia} alt={section.title} aspectClassName="aspect-[16/9]" className="w-full h-full" />
+                ) : useCollage ? (
+                  renderCollage('mt-12')
                 ) : (
                   <img
                     src={heroImageSrc}
@@ -374,14 +425,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     )}
                   </div>
 
-                  {/* Neutral directory markers */}
-                  <div className="hidden sm:flex pt-4 border-t border-white/10 flex-wrap items-center gap-4 sm:gap-6 text-xs text-slate-400">
-                    <div>{t('hero.markerIndependent')}</div>
-                    <div>·</div>
-                    <div>{t('hero.markerDirectLinks')}</div>
-                    <div>·</div>
-                    <div>{t('hero.markerKsaFocus')}</div>
-                  </div>
                 </div>
 
                 {/* Right Hero Media Stage (Image or Video) */}
@@ -394,6 +437,19 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         aspectClassName="aspect-video"
                         className="w-full rounded-xl shadow-2xl border border-white/10"
                       />
+                    </div>
+                  ) : useCollage ? (
+                    <div className="absolute inset-0 grid grid-cols-2 gap-2 p-4 bg-gradient-to-br from-cyan-900 via-teal-800 to-emerald-700">
+                      {collageProducts.map(p => (
+                        <div key={p.id} className="bg-white rounded-xl overflow-hidden flex items-center justify-center">
+                          <img
+                            src={p.images[0].replace('/src/assets/images/', '/images/')}
+                            alt=""
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-contain p-2"
+                          />
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <>
@@ -661,7 +717,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 <h2 className="text-base sm:text-xl font-bold text-slate-900 dark:text-white">
                   {translateDefault(section.title)}
                 </h2>
-                {section.subtitle && (
+                {section.subtitle && !/electronics/i.test(section.subtitle) && (
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     {translateDefault(section.subtitle)}
                   </p>
@@ -865,8 +921,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   };
 
   // Mobile category shortcuts (horizontal scroll) + the winter discount campaign block.
+  // Desktop: winter block and deals come right after the hero banner. Phone: winter block first.
+  const heroIndex = publishedSections.findIndex(sec => sec.type === 'hero');
+  const heroOrder = heroIndex >= 0 ? (heroIndex + 1) * 10 : 0;
+
   const renderCampaignBlock = () => (
-    <div className="order-[-1] lg:order-[15] max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 space-y-3 sm:space-y-5">
+    <div
+      style={{ ['--desk-order' as string]: heroOrder + 5 } as React.CSSProperties}
+      className="order-[-1] lg:order-[var(--desk-order)] max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 space-y-3 sm:space-y-5">
       {visibleCategories.length > 0 && (
         <div className="sm:hidden -mx-3 px-3 pt-2 flex gap-3 overflow-x-auto no-scrollbar pb-1">
           {[...visibleCategories]
@@ -967,10 +1029,67 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     </div>
   );
 
+  const renderGridSection = (key: string, title: React.ReactNode, subtitle: string, items: Product[], extra?: React.ReactNode) =>
+    items.length === 0 ? null : (
+      <section key={key}>
+        <div className="flex items-end justify-between gap-2 mb-2.5">
+          <h2 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white">
+            {title}
+            <span className="block text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5" lang="ar">
+              {subtitle}
+            </span>
+          </h2>
+          {extra}
+        </div>
+        <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
+          {items.map(product => (
+            <ProductCard
+              key={product.id}
+              product={product}
+              currency={currency}
+              usdRate={settings.usdToSarRate}
+              onSelect={onSelectProduct}
+              variant="compact"
+            />
+          ))}
+        </div>
+      </section>
+    );
+
+  // Today's deals: products marked "Deal" first (if enough), otherwise the whole catalog; new set daily.
+  const dealPool = publishedProducts.filter(p => hasTag(p, DEAL_TAG));
+  const todaysDeals = pickDailyDeals(dealPool.length >= 6 ? dealPool : publishedProducts, 6);
+  const under50 = publishedProducts.filter(p => hasTag(p, UNDER_50_TAG)).slice(0, 6);
+  const under100 = publishedProducts.filter(p => hasTag(p, UNDER_100_TAG)).slice(0, 6);
+  const giftIdeas = publishedProducts.filter(p => hasTag(p, GIFT_TAG)).slice(0, 6);
+
+  const renderDealsBlock = () =>
+    publishedProducts.length === 0 ? null : (
+      <div
+        style={{ order: heroOrder + 6 }}
+        className="max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 space-y-6 sm:space-y-8"
+      >
+        {renderGridSection(
+          'todays-deals',
+          <>🔥 Today's Best Deals</>,
+          'أفضل عروض اليوم',
+          todaysDeals,
+          <div className="text-end shrink-0">
+            <p className="text-[10px] text-slate-500 dark:text-slate-400 mb-1">New deals in · عروض جديدة بعد</p>
+            <DealsCountdown />
+          </div>
+        )}
+        {renderGridSection('under-50', <>💸 Under 50 SAR</>, 'أقل من ٥٠ ريال', under50)}
+        {renderGridSection('under-100', <>💰 Under 100 SAR</>, 'أقل من ١٠٠ ريال', under100)}
+        {renderGridSection('gift-ideas', <>🎁 Gift Ideas</>, 'أفكار هدايا', giftIdeas)}
+      </div>
+    );
+
   return (
     <div className="flex flex-col gap-7 sm:gap-10 pb-16">
       {/* Top Banner Advertisement (renders only if active & non-empty) */}
       {renderCampaignBlock()}
+      {renderDealsBlock()}
       <div className="order-[-2] max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 empty:hidden">
         <AdContainer
           placement="top_banner"
