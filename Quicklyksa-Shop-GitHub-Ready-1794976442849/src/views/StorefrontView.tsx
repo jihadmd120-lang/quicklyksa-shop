@@ -190,6 +190,29 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
         // Primary hero button goes to the winter discount campaign while it has products.
         const heroWinterCta = winterProducts.length > 0;
+        // The old gadget-directory wording is replaced by the winter message (Jihad, Dec 2026).
+        // Any new text typed in Admin > Homepage still shows as written.
+        const isOldGadgetHero = /gadget directory/i.test(section.title || '');
+        const heroTitle: React.ReactNode = isOldGadgetHero ? (
+          <>
+            <span className="block">Winter Deals in Saudi Arabia</span>
+            <span className="block" lang="ar" dir="rtl" style={{ textAlign: 'start' }}>
+              <bdi>عروض الشتاء في السعودية</bdi>
+            </span>
+          </>
+        ) : (
+          translateDefault(section.title)
+        );
+        const heroSubtitle = isOldGadgetHero
+          ? 'Warm jackets, thermal wear, blankets & heaters at the best Amazon.sa discounts. جاكيتات، ملابس حرارية، بطانيات ودفايات بأفضل الخصومات.'
+          : section.subtitle
+          ? translateDefault(section.subtitle)
+          : '';
+        const heroBadge = isOldGadgetHero
+          ? '❄️ Winter Sale · تخفيضات الشتاء'
+          : section.badgeText
+          ? translateDefault(section.badgeText)
+          : '';
         const heroImageSrc = resolveMediaSrc(sectionMedia?.url) || '/images/hero.jpg';
 
         return (
@@ -214,7 +237,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 {sectionMedia?.kind !== 'video' && (
                   <div className="absolute inset-x-0 top-0 p-3.5 pb-10 bg-gradient-to-b from-slate-950/90 via-slate-950/60 to-transparent">
                     <h1 className="text-[17px] font-extrabold leading-snug text-white line-clamp-2">
-                      {translateDefault(section.title)}
+                      {heroTitle}
                     </h1>
                   </div>
                 )}
@@ -274,20 +297,20 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch lg:min-h-[420px]">
                 {/* Copy & CTA */}
                 <div className="lg:col-span-7 p-5 sm:p-12 lg:p-16 flex flex-col justify-center space-y-4 sm:space-y-6 z-10">
-                  {section.badgeText && (
+                  {heroBadge && (
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-emerald-300 text-xs font-semibold w-fit">
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>{translateDefault(section.badgeText)}</span>
+                      <span>{heroBadge}</span>
                     </div>
                   )}
 
                   <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white text-balance leading-tight">
-                    {translateDefault(section.title)}
+                    {heroTitle}
                   </h1>
 
-                  {section.subtitle && (
+                  {heroSubtitle && (
                     <p className="text-sm sm:text-base text-slate-300 max-w-lg leading-relaxed">
-                      {translateDefault(section.subtitle)}
+                      {heroSubtitle}
                     </p>
                   )}
 
