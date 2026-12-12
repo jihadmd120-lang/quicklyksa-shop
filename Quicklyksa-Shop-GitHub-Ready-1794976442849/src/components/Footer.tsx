@@ -3,6 +3,7 @@ import { StoreSettings, ActiveView, Category, RetailerLink, FooterLinkGroup } fr
 import { DEFAULT_FOOTER_GROUPS, DEFAULT_SITE_BRANDING, DEFAULT_SUPPORT_EMAIL } from '../data/seedContent';
 import { resolveMediaSrc, sanitizePublicUrl } from '../utils/urlAndMedia';
 import { useLanguage } from '../context/LanguageContext';
+import { displayCategoryName } from '../utils/productOrder';
 import { MapPin, Phone, Mail, ExternalLink, Lock, Globe } from 'lucide-react';
 
 interface FooterProps {
@@ -42,9 +43,17 @@ export const Footer: React.FC<FooterProps> = ({
     r => r.isPublished && (r.affiliateUrl?.trim() || r.url?.trim())
   );
 
-  const visibleSocials = (settings.socialLinks || []).filter(
+  const configuredSocials = (settings.socialLinks || []).filter(
     s => s.isVisible && s.label.trim() && sanitizePublicUrl(s.url)
   );
+  // Always show the Quicklyksa Facebook Page unless a Facebook link is already set in admin.
+  const FACEBOOK_PAGE_URL = 'https://www.facebook.com/profile.php?id=61597560446146';
+  const visibleSocials = configuredSocials.some(s => /facebook\.com/i.test(s.url))
+    ? configuredSocials
+    : [
+        { id: 'social-facebook-default', label: 'Facebook', url: FACEBOOK_PAGE_URL, isVisible: true },
+        ...configuredSocials
+      ];
 
   const supportEmail = settings.supportEmail?.trim() || DEFAULT_SUPPORT_EMAIL;
   const hidden = settings.hiddenFields || {};
@@ -265,7 +274,7 @@ export const Footer: React.FC<FooterProps> = ({
                   }}
                   className="hover:text-emerald-400 transition-colors text-slate-400"
                 >
-                  {translateDefault(cat.name)}
+                  {translateDefault(displayCategoryName(cat.name, cat.slug))}
                 </a>
               </li>
             ))}

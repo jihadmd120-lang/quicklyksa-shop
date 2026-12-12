@@ -1,5 +1,13 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { compareByDisplayOrder } from '../utils/productOrder';
+import {
+  compareByDisplayOrder,
+  displayCategoryName,
+  hasTag,
+  DEAL_TAG,
+  BEST_SELLER_TAG,
+  WINTER_DISPLAY_NAME_AR
+} from '../utils/productOrder';
+import { calculateDiscountPercent } from '../utils/format';
 import { Product, Category, Currency, StoreSettings } from '../types';
 import { ProductCard } from '../components/ProductCard';
 import { useLanguage } from '../context/LanguageContext';
@@ -15,6 +23,7 @@ interface ShopViewProps {
 }
 
 const WINTER_SLUG = 'winter-essentials';
+type SortKey = 'featured' | 'discount' | 'bestseller' | 'price-asc' | 'price-desc' | 'newest';
 
 
 export const ShopView: React.FC<ShopViewProps> = ({
@@ -40,7 +49,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
   }, [products]);
 
   const [activeCategory, setActiveCategory] = useState<string>(selectedCategorySlug);
-  const [sortBy, setSortBy] = useState<'featured' | 'price-asc' | 'price-desc' | 'newest'>('featured');
+  const [sortBy, setSortBy] = useState<SortKey>('featured');
   const [selectedStore, setSelectedStore] = useState<string>('all');
   const [maxPrice, setMaxPrice] = useState<number>(maxCatalogPrice);
   const [hasCustomPriceFilter, setHasCustomPriceFilter] = useState<boolean>(false);
@@ -78,6 +87,18 @@ export const ShopView: React.FC<ShopViewProps> = ({
         if (sortBy === 'price-asc') return priceA - priceB;
         if (sortBy === 'price-desc') return priceB - priceA;
         if (sortBy === 'newest') return dateB - dateA;
+        if (sortBy === 'discount') {
+          // Real discount % first (when an authorized price exists), then admin "Deal" flag.
+          const score = (p: Product) =>
+            (getAuthorizedDisplayPrice(p) > 0 ? calculateDiscountPercent(p.price, p.discountPrice) : 0) * 10 +
+            (hasTag(p, DEAL_TAG) ? 1 : 0);
+          const diff = score(b) - score(a);
+          if (diff !== 0) return diff;
+        }
+        if (sortBy === 'bestseller') {
+          const diff = Number(hasTag(b, BEST_SELLER_TAG)) - Number(hasTag(a, BEST_SELLER_TAG));
+          if (diff !== 0) return diff;
+        }
         return compareByDisplayOrder(a, b);
       });
   }, [publishedProducts, activeCategory, selectedStore, maxPrice, hasCustomPriceFilter, sortBy]);
@@ -91,16 +112,23 @@ export const ShopView: React.FC<ShopViewProps> = ({
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 py-4 sm:py-8">
       {/* Title & Filter Bar Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-4 pb-3 sm:pb-6 border-b border-slate-200 dark:border-slate-800">
         <div>
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">
             {(() => {
               const activeCat = categories.find(c => c.slug === activeCategory);
-              return activeCat ? translateDefault(activeCat.name) : t('shop.title');
+              return activeCat
+                ? translateDefault(displayCategoryName(activeCat.name, activeCat.slug))
+                : t('shop.title');
             })()}
           </h1>
+          {activeCategory === WINTER_SLUG && (
+            <p className="text-sm font-bold text-emerald-600 dark:text-emerald-400 mt-0.5" lang="ar">
+              {WINTER_DISPLAY_NAME_AR}
+            </p>
+          )}
           <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
             {t('shop.displayingPrefix')}{' '}
             <span className="font-mono font-semibold text-slate-900 dark:text-white">
@@ -110,7 +138,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
+        <div className="hidden sm:flex items-center gap-3 w-full sm:w-auto justify-between sm:justify-end">
           <button
             onClick={() => setMobileFilterOpen(!mobileFilterOpen)}
             className="md:hidden px-3.5 py-2 text-xs font-semibold rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 flex items-center gap-1.5"
@@ -123,10 +151,12 @@ export const ShopView: React.FC<ShopViewProps> = ({
             <span className="text-xs text-slate-500 hidden sm:inline">{t('shop.sortLabel')}</span>
             <select
               value={sortBy}
-              onChange={e => setSortBy(e.target.value as 'featured' | 'price-asc' | 'price-desc' | 'newest')}
+              onChange={e => setSortBy(e.target.value as SortKey)}
               className="text-xs font-medium bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 text-slate-800 dark:text-slate-200 outline-none"
             >
               <option value="featured">{t('shop.sortFeatured')}</option>
+              <option value="discount">Biggest discount · أكبر خصم</option>
+              <option value="bestseller">Best Sellers · الأكثر مبيعاً</option>
               <option value="newest">{t('shop.sortNewest')}</option>
               <option value="price-asc">{t('shop.sortPriceAsc')}</option>
               <option value="price-desc">{t('shop.sortPriceDesc')}</option>
@@ -135,7 +165,37 @@ export const ShopView: React.FC<ShopViewProps> = ({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-8 pt-6">
+      {/* Mobile sort / filter pills */}
+      <div className="sm:hidden -mx-3 px-3 py-2 flex gap-2 overflow-x-auto no-scrollbar">
+        {([
+          ['featured', 'Top picks'],
+          ['discount', 'Biggest discount'],
+          ['bestseller', 'Best Seller'],
+          ['price-asc', 'Price ↑'],
+          ['newest', 'Newest']
+        ] as [SortKey, string][]).map(([key, label]) => (
+          <button
+            key={key}
+            onClick={() => setSortBy(key)}
+            className={`shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border cursor-pointer ${
+              sortBy === key
+                ? 'bg-emerald-600 border-emerald-500 text-white'
+                : 'bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+        <button
+          onClick={() => setMobileFilterOpen(!mobileFilterOpen)}
+          className="shrink-0 px-3 py-1.5 rounded-full text-[11px] font-bold border bg-slate-50 dark:bg-slate-900 border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 flex items-center gap-1 cursor-pointer"
+        >
+          <Filter className="w-3 h-3" />
+          {t('shop.filters')}
+        </button>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-4 sm:gap-8 pt-2 sm:pt-6">
         {/* Sidebar Filters */}
         <div className={`md:block space-y-6 ${mobileFilterOpen ? 'block' : 'hidden'}`}>
           <div className="bg-white dark:bg-slate-900 p-5 rounded-xl border border-slate-200 dark:border-slate-800 space-y-6">
@@ -219,7 +279,7 @@ export const ShopView: React.FC<ShopViewProps> = ({
                           : 'text-slate-600 dark:text-slate-400 hover:bg-slate-50 dark:hover:bg-slate-800/60'
                       }`}
                     >
-                      <span>{translateDefault(cat.name)}</span>
+                      <span>{translateDefault(displayCategoryName(cat.name, cat.slug))}</span>
                       <span className="font-mono text-[11px]">{catCount}</span>
                     </button>
                   );
@@ -260,17 +320,32 @@ export const ShopView: React.FC<ShopViewProps> = ({
         {/* Product Catalog Grid */}
         <div className="md:col-span-3">
           {filteredProducts.length > 0 ? (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-              {filteredProducts.map(product => (
-                <ProductCard
-                  key={product.id}
-                  product={product}
-                  currency={currency}
-                  usdRate={settings.usdToSarRate}
-                  onSelect={onSelectProduct}
-                />
-              ))}
-            </div>
+            <>
+              {/* Phone: compact rows, about 3 products per screen */}
+              <div className="sm:hidden space-y-2.5">
+                {filteredProducts.map(product => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    currency={currency}
+                    usdRate={settings.usdToSarRate}
+                    onSelect={onSelectProduct}
+                    variant="list"
+                  />
+                ))}
+              </div>
+              <div className="hidden sm:grid grid-cols-2 lg:grid-cols-3 gap-6">
+                {filteredProducts.map(product => (
+                  <ProductCard
+                    key={product.id}
+                    product={product}
+                    currency={currency}
+                    usdRate={settings.usdToSarRate}
+                    onSelect={onSelectProduct}
+                  />
+                ))}
+              </div>
+            </>
           ) : (
             <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-12 text-center">
               <h3 className="text-base font-bold text-slate-900 dark:text-white">

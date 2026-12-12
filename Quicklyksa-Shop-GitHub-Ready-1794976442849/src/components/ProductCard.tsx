@@ -5,19 +5,23 @@ import { storeService } from '../services/storeService';
 import { resolveOutboundMerchantUrl } from '../utils/urlAndMedia';
 import { useLanguage } from '../context/LanguageContext';
 import { Star, ExternalLink, Eye, Headphones } from 'lucide-react';
+import { BEST_SELLER_TAG, DEAL_TAG, hasTag, displayCategoryName } from '../utils/productOrder';
 
 interface ProductCardProps {
   product: Product;
   currency: Currency;
   usdRate: number;
   onSelect: (productId: string) => void;
+  /** default = full card, compact = small homepage tile, list = mobile category row */
+  variant?: 'default' | 'compact' | 'list';
 }
 
 export const ProductCard: React.FC<ProductCardProps> = ({
   product,
   currency,
   usdRate,
-  onSelect
+  onSelect,
+  variant = 'default'
 }) => {
   const { t, translateDefault } = useLanguage();
   const [imgFailed, setImgFailed] = useState(false);
@@ -85,6 +89,152 @@ export const ProductCard: React.FC<ProductCardProps> = ({
       ? product.images[0].replace('/src/assets/images/', '/images/')
       : '/images/wireless-headphones-neutral.svg';
 
+  const isBestSeller = hasTag(product, BEST_SELLER_TAG);
+  const isDeal = hasTag(product, DEAL_TAG);
+  const categoryLabel = translateDefault(displayCategoryName(product.category, product.categorySlug));
+
+  const openProduct = (e: React.MouseEvent) => {
+    if (!e.metaKey && !e.ctrlKey && e.button === 0) {
+      e.preventDefault();
+      onSelect(product.slug || product.id);
+    }
+  };
+
+  // Red discount badge (real % when an authorized price exists, otherwise the admin "Deal" flag).
+  const renderDealBadge = (size: 'sm' | 'md') => {
+    const cls =
+      size === 'sm'
+        ? 'text-[10px] px-1.5 py-0.5 rounded-md'
+        : 'text-xs px-2 py-0.5 rounded-md';
+    if (discountPercent > 0) {
+      return (
+        <span className={`absolute top-1.5 start-1.5 z-10 bg-red-600 text-white font-extrabold shadow ${cls}`}>
+          -{discountPercent}%
+        </span>
+      );
+    }
+    if (isDeal) {
+      return (
+        <span className={`absolute top-1.5 start-1.5 z-10 bg-red-600 text-white font-extrabold shadow ${cls}`}>
+          Deal · عرض
+        </span>
+      );
+    }
+    return null;
+  };
+
+  const renderBestSeller = (size: 'sm' | 'md') =>
+    isBestSeller ? (
+      <span
+        className={`absolute bottom-1.5 start-1.5 z-10 bg-amber-400 text-slate-950 font-bold shadow ${
+          size === 'sm' ? 'text-[9px] px-1.5 py-0.5 rounded' : 'text-[10px] px-2 py-0.5 rounded-md'
+        }`}
+      >
+        ★ Best Seller
+      </span>
+    ) : null;
+
+  const renderImage = (imgClass: string) =>
+    !imgFailed ? (
+      <img
+        src={primaryImage}
+        alt={product.name}
+        loading="lazy"
+        referrerPolicy="no-referrer"
+        className={imgClass}
+        onError={() => setImgFailed(true)}
+      />
+    ) : (
+      <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-slate-900 to-slate-800">
+        <Headphones className="w-7 h-7 text-emerald-400" />
+      </div>
+    );
+
+  const renderPriceLine = (big: boolean) =>
+    showPriceInfo ? (
+      <div className="flex items-baseline gap-1 flex-wrap">
+        <span className={`${big ? 'text-base' : 'text-[12px]'} font-extrabold tabular-nums text-slate-900 dark:text-white`}>
+          {formatPrice(product.discountPrice || product.price, currency, usdRate)}
+        </span>
+        {product.discountPrice ? (
+          <span className={`${big ? 'text-xs' : 'text-[10px]'} line-through text-slate-400 tabular-nums`}>
+            {formatPrice(product.price, currency, usdRate)}
+          </span>
+        ) : null}
+      </div>
+    ) : (
+      <p className={`${big ? 'text-xs' : 'text-[10px]'} font-semibold text-emerald-600 dark:text-emerald-400`}>
+        {product.affiliatePlatform === 'Amazon' ? 'Price on Amazon.sa' : t('product.checkRetailer')}
+      </p>
+    );
+
+  if (variant === 'compact') {
+    return (
+      <a
+        href={productHref}
+        onClick={openProduct}
+        className="group flex flex-col bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800/80 overflow-hidden hover:shadow-md hover:border-emerald-500 transition-all text-start"
+      >
+        <div className="relative aspect-square w-full bg-white overflow-hidden">
+          {renderImage('w-full h-full object-contain p-1 group-hover:scale-105 transition-transform duration-300')}
+          {renderDealBadge('sm')}
+          {renderBestSeller('sm')}
+        </div>
+        <div className="p-1.5 sm:p-2 flex flex-col gap-1 flex-1">
+          <h3 className="text-[11px] sm:text-xs font-semibold leading-snug text-slate-900 dark:text-white line-clamp-2 min-h-[2.5em]">
+            {product.name}
+          </h3>
+          {renderPriceLine(false)}
+        </div>
+      </a>
+    );
+  }
+
+  if (variant === 'list') {
+    return (
+      <div
+        onClick={() => onSelect(product.slug || product.id)}
+        className="flex gap-3 bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800/80 p-2.5 cursor-pointer text-start"
+      >
+        <a
+          href={productHref}
+          onClick={openProduct}
+          className="relative w-[118px] h-[118px] shrink-0 rounded-xl bg-white overflow-hidden block border border-slate-100 dark:border-slate-800"
+        >
+          {renderImage('w-full h-full object-contain p-1')}
+          {renderDealBadge('md')}
+          {renderBestSeller('sm')}
+        </a>
+        <div className="flex-1 min-w-0 flex flex-col">
+          <h3 className="text-[13px] font-semibold leading-snug text-slate-900 dark:text-white line-clamp-2">
+            <a href={productHref} onClick={openProduct}>
+              {product.name}
+            </a>
+          </h3>
+          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">{categoryLabel}</p>
+          <div className="mt-1">{renderPriceLine(true)}</div>
+          {targetUrl ? (
+            <a
+              href={targetUrl}
+              target="_blank"
+              rel={isAffiliate ? 'sponsored noopener noreferrer' : 'noopener noreferrer'}
+              onClick={handleOutboundClick}
+              className={`mt-auto px-3 py-2 rounded-lg text-xs font-extrabold flex items-center justify-center gap-1.5 shadow-sm ${getPlatformStyle()}`}
+            >
+              <span>{getPlatformLabel()}</span>
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          ) : (
+            <span className="mt-auto text-xs font-semibold text-emerald-600">{t('product.viewDetails')}</span>
+          )}
+          {targetUrl && isAffiliate && (
+            <span className="text-[9px] text-slate-400 text-center mt-0.5">Affiliate link · رابط تسويقي</span>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       onClick={() => onSelect(product.slug || product.id)}
@@ -114,17 +264,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           <div className="w-full h-full flex flex-col items-center justify-center gap-2 bg-gradient-to-br from-slate-900 to-slate-800 text-slate-300 p-4">
             <Headphones className="w-10 h-10 text-emerald-400" />
             <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400 text-center">
-              {translateDefault(product.category)}
+              {translateDefault(displayCategoryName(product.category, product.categorySlug))}
             </span>
           </div>
         )}
 
-        {/* Discount Badge (hidden when Amazon listing lacks authorized price) */}
-        {discountPercent > 0 && (
-          <span className="absolute top-2.5 start-2.5 bg-rose-600 text-white text-[11px] font-bold px-2 py-0.5 rounded shadow-sm">
-            {t('product.savePercent', { percent: discountPercent })}
-          </span>
-        )}
+        {/* Discount / Deal and Best Seller badges */}
+        {renderDealBadge('md')}
+        {renderBestSeller('md')}
 
         {/* Store tag on top end */}
         <span className="absolute top-2.5 end-2.5 bg-slate-900/80 backdrop-blur-xs text-white text-[10px] font-mono font-semibold px-2 py-0.5 rounded">
@@ -145,7 +292,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         <div>
           {/* Clean Metadata */}
           <div className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400 mb-1.5">
-            <span className="truncate">{translateDefault(product.category)}</span>
+            <span className="truncate">{categoryLabel}</span>
             {showRating && (
               <>
                 <span aria-hidden="true">·</span>

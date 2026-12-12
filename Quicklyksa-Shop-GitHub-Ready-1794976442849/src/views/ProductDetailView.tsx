@@ -5,6 +5,7 @@ import { sanitizePublicUrl, resolveOutboundMerchantUrl } from '../utils/urlAndMe
 import { MediaRenderer } from '../components/MediaRenderer';
 import { storeService } from '../services/storeService';
 import { useLanguage } from '../context/LanguageContext';
+import { displayCategoryName } from '../utils/productOrder';
 import {
   Star,
   ArrowLeft,
@@ -223,7 +224,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
           <div>
             <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 mb-2">
               <span className="font-semibold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
-                {translateDefault(product.category)}
+                {translateDefault(displayCategoryName(product.category, product.categorySlug))}
               </span>
               {showRating && (
                 <>
@@ -570,7 +571,7 @@ export const ProductDetailView: React.FC<ProductDetailViewProps> = ({
       {relatedProducts.length > 0 && (
         <div className="space-y-4 pt-6 border-t border-slate-200 dark:border-slate-800">
           <h2 className="text-lg font-bold text-slate-900 dark:text-white">
-            {t('product.moreInCategory', { category: translateDefault(product.category) })}
+            {t('product.moreInCategory', { category: translateDefault(displayCategoryName(product.category, product.categorySlug)) })}
           </h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
             {relatedProducts.map(rel => {

@@ -423,6 +423,7 @@ const KNOWN_DEFAULTS_AR: Record<string, string> = {
   'Power & Fast Charging': 'الشواحن والطاقة السريعة',
   'Gaming & Setup': 'الألعاب وإعداد المكتب',
   'Winter Essentials': 'مستلزمات الشتاء',
+  'Best Winter Discount Deals': 'أفضل عروض وخصومات الشتاء',
   'Home & Kitchen': 'المنزل والمطبخ',
   'Fitness & Home': 'اللياقة والمنزل',
   'Home & Living': 'المنزل والمعيشة',

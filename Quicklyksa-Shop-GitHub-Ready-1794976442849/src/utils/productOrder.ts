@@ -57,3 +57,62 @@ export const compareByDisplayOrder = (a: Product, b: Product): number => {
   if (Boolean(b.isFeatured) !== Boolean(a.isFeatured)) return b.isFeatured ? 1 : -1;
   return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
 };
+
+// ---------------------------------------------------------------------------
+// Homepage order: a separate manual order set in Admin > Products > "Homepage".
+// Stored as "__home:00010" so it never changes the category/shop order.
+const HOME_TAG_PREFIX = '__home:';
+
+export const getHomeOrder = (p: Product): number | undefined => {
+  const tag = (p.tags || []).find(t => t.startsWith(HOME_TAG_PREFIX));
+  if (!tag) return undefined;
+  const n = Number(tag.slice(HOME_TAG_PREFIX.length));
+  return Number.isFinite(n) ? n : undefined;
+};
+
+export const withHomeOrder = (p: Product, order: number): Product => ({
+  ...p,
+  tags: [
+    ...(p.tags || []).filter(t => !t.startsWith(HOME_TAG_PREFIX)),
+    `${HOME_TAG_PREFIX}${String(order).padStart(5, '0')}`
+  ]
+});
+
+// Homepage: products arranged on the Homepage list come first (in that order),
+// then everything else in the normal shop order.
+export const compareByHomeOrder = (a: Product, b: Product): number => {
+  const ha = getHomeOrder(a);
+  const hb = getHomeOrder(b);
+  if (ha !== undefined && hb !== undefined && ha !== hb) return ha - hb;
+  if (ha !== undefined && hb === undefined) return -1;
+  if (hb !== undefined && ha === undefined) return 1;
+  return compareByDisplayOrder(a, b);
+};
+
+// Display badges toggled in the product editor, stored as reserved tags.
+export const BEST_SELLER_TAG = '__badge:bestseller';
+export const DEAL_TAG = '__badge:deal';
+
+export const hasTag = (p: Product, tag: string) => (p.tags || []).includes(tag);
+export const withTag = (p: Product, tag: string, on: boolean): Product => ({
+  ...p,
+  tags: on
+    ? [...(p.tags || []).filter(t => t !== tag), tag]
+    : (p.tags || []).filter(t => t !== tag)
+});
+
+// Any internal tag (order/badges) that must never be shown to visitors or searched.
+export const isInternalTag = (tag: string) => tag.startsWith('__');
+
+export const WINTER_SLUG = 'winter-essentials';
+export const WINTER_DISPLAY_NAME = 'Best Winter Discount Deals';
+export const WINTER_DISPLAY_NAME_AR = 'أفضل عروض الشتاء';
+
+// The winter campaign category keeps its URL (/shop/winter-essentials, used by the live ad)
+// but is shown with the new discount name everywhere on the site.
+export const displayCategoryName = (name: string = '', slug: string = ''): string => {
+  if (slug === WINTER_SLUG || name.trim().toLowerCase() === 'winter essentials') {
+    return WINTER_DISPLAY_NAME;
+  }
+  return name;
+};

@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
-import { Search, Moon, Sun, Menu, X, ShieldCheck, XCircle, ExternalLink, Languages } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { createPortal } from 'react-dom';
+import { Search, Moon, Sun, Menu, X, ShieldCheck, XCircle, ExternalLink, Languages, ArrowLeft } from 'lucide-react';
 import { Currency, StoreSettings, ActiveView, Product, NavMenuItem } from '../types';
 import { DEFAULT_HEADER_NAV_ITEMS, DEFAULT_SITE_BRANDING } from '../data/seedContent';
 import { formatPrice } from '../utils/format';
 import { resolveMediaSrc, sanitizePublicUrl } from '../utils/urlAndMedia';
 import { useLanguage } from '../context/LanguageContext';
+import { displayCategoryName, isInternalTag, WINTER_DISPLAY_NAME } from '../utils/productOrder';
 
 interface NavbarProps {
   settings: StoreSettings;
@@ -37,23 +39,59 @@ export const Navbar: React.FC<NavbarProps> = ({
   const [showSearchResults, setShowSearchResults] = useState(false);
   const [searchFocused, setSearchFocused] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
+  const mobileSearchInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (!mobileSearchOpen) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const timer = window.setTimeout(() => mobileSearchInputRef.current?.focus(), 30);
+    return () => {
+      document.body.style.overflow = prev;
+      window.clearTimeout(timer);
+    };
+  }, [mobileSearchOpen]);
   const [logoFailed, setLogoFailed] = useState(false);
 
   const publishedProducts = products.filter(p => p.isPublished);
 
-  const filteredProducts = searchQuery.trim()
-    ? publishedProducts
-        .filter(
-          p =>
-            p.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.category.toLowerCase().includes(searchQuery.toLowerCase()) ||
-            p.tags.some(t => t.toLowerCase().includes(searchQuery.toLowerCase()))
-        )
-        .slice(0, 5)
+  // Every typed word must appear somewhere in the product's name, category, description or tags.
+  const searchWords = searchQuery.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const matchingProducts = searchWords.length
+    ? publishedProducts.filter(p => {
+        const haystack = [
+          p.name,
+          p.category,
+          displayCategoryName(p.category, p.categorySlug),
+          p.shortDescription || '',
+          p.description || '',
+          ...(p.tags || []).filter(tag => !isInternalTag(tag))
+        ]
+          .join(' ')
+          .toLowerCase();
+        return searchWords.every(w => haystack.includes(w));
+      })
     : [];
+  const filteredProducts = matchingProducts.slice(0, 5);
+
+  const POPULAR_SEARCHES: { q: string; label: string }[] = [
+    { q: 'heater', label: '🔥 Heater دفاية' },
+    { q: 'jacket', label: 'Jacket جاكيت' },
+    { q: 'blanket', label: 'Blanket بطانية' },
+    { q: 'thermal', label: 'Thermal حراري' },
+    { q: 'gloves', label: 'Gloves قفازات' },
+    { q: 'humidifier', label: 'Humidifier' }
+  ];
+
+  const closeMobileSearch = () => {
+    setMobileSearchOpen(false);
+    setSearchQuery('');
+  };
 
   const handleSelectProduct = (product: Product) => {
     setShowSearchResults(false);
+    setMobileSearchOpen(false);
     setSearchQuery('');
     setMobileMenuOpen(false);
     onNavigate('product-detail', product.slug || product.id);
@@ -71,7 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   if (!rawNavItems.some(item => item.url.trim().toLowerCase() === WINTER_URL)) {
     rawNavItems.push({
       id: 'nav-winter',
-      label: 'Winter Essentials',
+      label: WINTER_DISPLAY_NAME,
       targetType: 'route',
       url: WINTER_URL,
       isVisible: true,
@@ -79,6 +117,10 @@ export const Navbar: React.FC<NavbarProps> = ({
       order: 0.5
     });
   }
+
+  // Shorter label for the winter campaign in the menu so the header doesn't overflow.
+  const navLabel = (label: string) =>
+    displayCategoryName(label) === WINTER_DISPLAY_NAME ? 'Winter Discounts' : label;
 
   const visibleNavItems = [...rawNavItems]
     .filter(item => item.isVisible && item.label.trim() && item.url.trim())
@@ -222,7 +264,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                     : ''
                 }`}
               >
-                <span>{translateDefault(item.label)}</span>
+                <span>{translateDefault(navLabel(item.label))}</span>
                 {item.targetType === 'external' && <ExternalLink className="w-3 h-3 opacity-60" />}
               </a>
             );
@@ -231,7 +273,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Search Input Box */}
         {/* Outer box keeps its place in the header; the inner box widens over the menu while searching. */}
-        <div className="relative hidden md:block flex-1 max-w-xs xl:max-w-sm h-[34px]">
+        <div className="relative hidden md:block flex-1 min-w-[8.5rem] max-w-xs xl:max-w-sm h-[34px]">
           <div
             className={`absolute end-0 top-0 transition-all duration-200 ${
               searchFocused || (showSearchResults && searchQuery.trim().length > 0)
@@ -255,7 +297,7 @@ export const Navbar: React.FC<NavbarProps> = ({
               onBlur={() => setSearchFocused(false)}
               placeholder={t('nav.searchPlaceholder')}
               aria-label={t('nav.searchPlaceholder')}
-              className="w-full bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs ps-9 pe-8 py-2 rounded-lg border border-transparent focus:border-slate-300 dark:focus:border-slate-700 focus:bg-white dark:focus:bg-slate-950 outline-none transition-all placeholder:text-slate-600 dark:placeholder:text-slate-400"
+              className="w-full bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 text-xs focus:text-sm ps-9 pe-8 py-2 focus:py-2.5 rounded-lg border border-transparent focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:focus:border-slate-700 focus:bg-white dark:focus:bg-slate-950 outline-none transition-all placeholder:text-slate-600 dark:placeholder:text-slate-400"
             />
             {searchQuery && (
               <button
@@ -310,7 +352,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                             {prod.name}
                           </p>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {translateDefault(prod.affiliatePlatform)} · {translateDefault(prod.category)}
+                            {translateDefault(prod.affiliatePlatform)} · {translateDefault(displayCategoryName(prod.category, prod.categorySlug))}
                           </p>
                         </div>
                         <span className="text-xs font-semibold font-mono tabular-nums text-emerald-600 dark:text-emerald-400 shrink-0">
@@ -415,6 +457,136 @@ export const Navbar: React.FC<NavbarProps> = ({
         </div>
       </div>
 
+      {/* Mobile search bar: tap opens a large full-screen search */}
+      {activeView !== 'admin' && (
+        <div className="md:hidden px-3 pb-2.5">
+          <button
+            type="button"
+            onClick={() => setMobileSearchOpen(true)}
+            className="w-full h-10 flex items-center gap-2 px-3 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[13px] text-start cursor-pointer"
+          >
+            <Search className="w-4 h-4 shrink-0" />
+            <span className="truncate">
+              Search products… <span lang="ar">ابحث عن منتج</span>
+            </span>
+          </button>
+        </div>
+      )}
+
+      {/* Rendered into <body> so the sticky blurred header doesn't clip the full-screen layer */}
+      {mobileSearchOpen && createPortal(
+        <div className="md:hidden fixed inset-0 z-[60] bg-white dark:bg-slate-950 flex flex-col">
+          <div className="flex items-center gap-2 p-3 border-b border-slate-200 dark:border-slate-800">
+            <button
+              type="button"
+              onClick={closeMobileSearch}
+              aria-label={t('nav.close')}
+              className="p-2 -ms-1 text-slate-600 dark:text-slate-300 cursor-pointer"
+            >
+              <ArrowLeft className="w-5 h-5 rtl:rotate-180" />
+            </button>
+            <div className="relative flex-1">
+              <Search className="absolute start-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-emerald-500" />
+              <input
+                ref={mobileSearchInputRef}
+                type="text"
+                enterKeyHint="search"
+                value={searchQuery}
+                onChange={e => setSearchQuery(e.target.value)}
+                placeholder="Search… ابحث"
+                aria-label={t('nav.searchPlaceholder')}
+                className="w-full h-[52px] ps-11 pe-10 rounded-2xl bg-slate-50 dark:bg-slate-900 border-2 border-emerald-500 ring-4 ring-emerald-500/15 text-base text-slate-900 dark:text-white outline-none"
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    mobileSearchInputRef.current?.focus();
+                  }}
+                  aria-label={t('nav.close')}
+                  className="absolute end-3 top-1/2 -translate-y-1/2 text-slate-400"
+                >
+                  <XCircle className="w-5 h-5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-y-auto px-4 pb-8">
+            {!searchQuery.trim() ? (
+              <>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-4 mb-2.5">
+                  Popular · <span lang="ar">الأكثر بحثاً</span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {POPULAR_SEARCHES.map(item => (
+                    <button
+                      key={item.q}
+                      type="button"
+                      onClick={() => setSearchQuery(item.q)}
+                      className="px-3 py-2 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 text-[13px] text-slate-800 dark:text-slate-200 cursor-pointer"
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-4 mb-1">
+                  {matchingProducts.length} results · <span lang="ar">نتيجة</span>
+                </p>
+                {matchingProducts.length > 0 ? (
+                  <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {matchingProducts.slice(0, 30).map(prod => {
+                      const showPrice =
+                        !(prod.affiliatePlatform === 'Amazon' && !prod.hasAuthorizedPrice) && prod.price > 0;
+                      return (
+                        <a
+                          key={prod.id}
+                          href={`/product/${encodeURIComponent(prod.slug || prod.id)}`}
+                          onClick={e => {
+                            e.preventDefault();
+                            handleSelectProduct(prod);
+                          }}
+                          className="py-2.5 flex items-center gap-3 text-start"
+                        >
+                          <img
+                            src={(prod.images[0] || '/images/wireless-headphones-neutral.svg').replace(
+                              '/src/assets/images/',
+                              '/images/'
+                            )}
+                            alt={prod.name}
+                            referrerPolicy="no-referrer"
+                            className="w-14 h-14 object-contain rounded-lg bg-white border border-slate-100 dark:border-slate-800 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                              {prod.name}
+                            </p>
+                            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                              {showPrice
+                                ? formatPrice(prod.discountPrice || prod.price, currency, settings.usdToSarRate)
+                                : 'Amazon.sa'}
+                            </p>
+                          </div>
+                        </a>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="py-10 text-center text-sm text-slate-500">
+                    {t('nav.noSearchResults', { query: searchQuery })}
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </div>,
+        document.body
+      )}
+
       {/* Mobile Drawer (Uses exact same Unified Config as Desktop) */}
       {mobileMenuOpen && (
         <nav
@@ -480,7 +652,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                       : 'text-slate-700 dark:text-slate-300 hover:text-emerald-600'
                   }`}
                 >
-                  <span>{translateDefault(item.label)}</span>
+                  <span>{translateDefault(navLabel(item.label))}</span>
                   {item.targetType === 'external' && <ExternalLink className="w-3.5 h-3.5 opacity-60" />}
                 </a>
               );

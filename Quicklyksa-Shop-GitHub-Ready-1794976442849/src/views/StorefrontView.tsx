@@ -15,6 +15,13 @@ import { MediaRenderer } from '../components/MediaRenderer';
 import { sanitizePublicUrl, normalizeMediaAttachment, resolveMediaSrc } from '../utils/urlAndMedia';
 import { useLanguage } from '../context/LanguageContext';
 import {
+  compareByHomeOrder,
+  displayCategoryName,
+  WINTER_SLUG,
+  WINTER_DISPLAY_NAME,
+  WINTER_DISPLAY_NAME_AR
+} from '../utils/productOrder';
+import {
   ArrowRight,
   Sparkles,
   Zap,
@@ -100,10 +107,12 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
   onOpenAdminAds
 }) => {
   const { lang, t, translateDefault } = useLanguage();
-  const sortNewest = (a: Product, b: Product) =>
-    new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
-
-  const publishedProducts = [...products].filter(p => p.isPublished).sort(sortNewest);
+  // Homepage order is set by dragging products in Admin > Products > "Homepage order".
+  const publishedProducts = [...products].filter(p => p.isPublished).sort(compareByHomeOrder);
+  const winterCategory = categories.find(c => c.slug === WINTER_SLUG && c.isPublished !== false);
+  const winterProducts = winterCategory
+    ? publishedProducts.filter(p => p.categorySlug === WINTER_SLUG)
+    : [];
   const featuredProducts = publishedProducts.filter(p => p.isFeatured);
   const publishedGuides = [...buyingGuides].filter(g => g.isPublished);
   const visibleCategories = [...categories]
@@ -167,9 +176,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         return (
           <section key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="relative rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white overflow-hidden shadow-xl border border-slate-800">
-              <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch min-h-[420px]">
+              <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch lg:min-h-[420px]">
                 {/* Copy & CTA */}
-                <div className="lg:col-span-7 p-8 sm:p-12 lg:p-16 flex flex-col justify-center space-y-6 z-10">
+                <div className="lg:col-span-7 p-5 sm:p-12 lg:p-16 flex flex-col justify-center space-y-4 sm:space-y-6 z-10">
                   {section.badgeText && (
                     <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 backdrop-blur-md text-emerald-300 text-xs font-semibold w-fit">
                       <Sparkles className="w-3.5 h-3.5" />
@@ -177,7 +186,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     </div>
                   )}
 
-                  <h1 className="text-3xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white text-balance leading-tight">
+                  <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-white text-balance leading-tight">
                     {translateDefault(section.title)}
                   </h1>
 
@@ -237,7 +246,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   </div>
 
                   {/* Neutral directory markers */}
-                  <div className="pt-4 border-t border-white/10 flex flex-wrap items-center gap-4 sm:gap-6 text-xs text-slate-400">
+                  <div className="hidden sm:flex pt-4 border-t border-white/10 flex-wrap items-center gap-4 sm:gap-6 text-xs text-slate-400">
                     <div>{t('hero.markerIndependent')}</div>
                     <div>·</div>
                     <div>{t('hero.markerDirectLinks')}</div>
@@ -247,7 +256,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </div>
 
                 {/* Right Hero Media Stage (Image or Video) */}
-                <div className="lg:col-span-5 relative min-h-[280px] lg:min-h-full bg-slate-950 flex items-center justify-center">
+                <div className="lg:col-span-5 relative min-h-[190px] sm:min-h-[280px] lg:min-h-full bg-slate-950 flex items-center justify-center">
                   {sectionMedia?.kind === 'video' ? (
                     <div className="w-full h-full p-4 lg:p-6 flex items-center justify-center">
                       <MediaRenderer
@@ -349,7 +358,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                 </span>
               )}
               <div className="space-y-2">
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                <h2 className="text-base sm:text-xl font-bold text-slate-900 dark:text-white">
                   {translateDefault(section.title)}
                 </h2>
                 {section.subtitle && (
@@ -449,7 +458,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       case 'categories':
         if (visibleCategories.length === 0) return null;
         return (
-          <section key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+          <section key={section.id} className="hidden sm:block max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">
@@ -501,7 +510,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     )}
                     <div>
                       <h3 className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                        {translateDefault(cat.name)}
+                        {translateDefault(displayCategoryName(cat.name, cat.slug))}
                       </h3>
                       <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 font-mono">
                         {count} {count === 1 ? t('home.itemSingular') : t('home.itemPlural')}
@@ -518,9 +527,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         if (featuredProducts.length === 0) return null;
         return (
           <section key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-3 sm:mb-6">
               <div>
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                <h2 className="text-base sm:text-xl font-bold text-slate-900 dark:text-white">
                   {translateDefault(section.title)}
                 </h2>
                 {section.subtitle && (
@@ -544,7 +553,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               </a>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
               {featuredProducts.map(product => (
                 <ProductCard
                   key={product.id}
@@ -552,6 +561,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   currency={currency}
                   usdRate={settings.usdToSarRate}
                   onSelect={onSelectProduct}
+                  variant="compact"
                 />
               ))}
             </div>
@@ -561,9 +571,9 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
       case 'all_products':
         return (
           <section key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex items-center justify-between mb-3 sm:mb-6">
               <div>
-                <h2 className="text-xl font-bold text-slate-900 dark:text-white">
+                <h2 className="text-base sm:text-xl font-bold text-slate-900 dark:text-white">
                   {translateDefault(section.title)}
                 </h2>
                 <p className="text-xs text-slate-500 dark:text-slate-400">
@@ -594,7 +604,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
             </div>
 
             {publishedProducts.length > 0 ? (
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
                 {publishedProducts.map(product => (
                   <ProductCard
                     key={product.id}
@@ -602,6 +612,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                     currency={currency}
                     usdRate={settings.usdToSarRate}
                     onSelect={onSelectProduct}
+                    variant="compact"
                   />
                 ))}
               </div>
@@ -705,10 +716,122 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     }
   };
 
+  const goWinter = (e: React.MouseEvent) => {
+    if (!e.metaKey && !e.ctrlKey && e.button === 0) {
+      e.preventDefault();
+      onFilterCategory(WINTER_SLUG);
+      onNavigate('shop', WINTER_SLUG);
+    }
+  };
+
+  // Mobile category shortcuts (horizontal scroll) + the winter discount campaign block.
+  const renderCampaignBlock = () => (
+    <div className="order-[-1] lg:order-[15] max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 space-y-3 sm:space-y-5">
+      {visibleCategories.length > 0 && (
+        <div className="sm:hidden -mx-3 px-3 pt-2 flex gap-3 overflow-x-auto no-scrollbar pb-1">
+          {[...visibleCategories]
+            .sort((a, b) => (a.slug === WINTER_SLUG ? -1 : b.slug === WINTER_SLUG ? 1 : 0))
+            .map(cat => {
+              const hot = cat.slug === WINTER_SLUG;
+              return (
+                <button
+                  key={cat.id}
+                  onClick={() => {
+                    onFilterCategory(cat.slug);
+                    onNavigate('shop', cat.slug);
+                  }}
+                  className={`shrink-0 w-[68px] flex flex-col items-center gap-1 text-[10px] leading-tight text-center cursor-pointer ${
+                    hot ? 'text-slate-900 dark:text-white font-bold' : 'text-slate-600 dark:text-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`relative w-[52px] h-[52px] rounded-2xl flex items-center justify-center border ${
+                      hot
+                        ? 'bg-gradient-to-br from-cyan-700 to-emerald-500 border-emerald-400 text-white text-2xl'
+                        : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800'
+                    }`}
+                  >
+                    {hot ? '❄️' : cat.image ? (
+                      <img src={resolveMediaSrc(cat.image)} alt="" className="w-8 h-8 rounded-lg object-cover" />
+                    ) : (
+                      getCategoryIcon(cat.iconName)
+                    )}
+                    {hot && (
+                      <span className="absolute -top-1.5 -end-2 bg-red-600 text-white text-[8px] font-extrabold px-1.5 py-0.5 rounded-md">
+                        SALE
+                      </span>
+                    )}
+                  </span>
+                  <span className="line-clamp-2">
+                    {hot ? 'Winter Discount' : translateDefault(cat.name)}
+                  </span>
+                </button>
+              );
+            })}
+        </div>
+      )}
+
+      {winterCategory && winterProducts.length > 0 && (
+        <>
+          <a
+            href={`/shop/${WINTER_SLUG}`}
+            onClick={goWinter}
+            className="relative block rounded-2xl overflow-hidden p-4 pe-24 sm:p-6 sm:pe-28 bg-gradient-to-r from-emerald-900 via-teal-700 to-cyan-700 text-white"
+          >
+            <span className="absolute end-20 -bottom-3 text-6xl opacity-20 select-none" aria-hidden="true">❄</span>
+            <h2 className="text-lg sm:text-2xl font-extrabold leading-tight">{WINTER_DISPLAY_NAME}</h2>
+            <p className="text-sm sm:text-base font-extrabold text-emerald-200 mt-0.5" dir="rtl" lang="ar">
+              أفضل عروض وخصومات الشتاء
+            </p>
+            <p className="text-[11px] sm:text-sm text-emerald-50/90 mt-1">
+              Heaters, thermal wear, blankets &amp; more · {winterProducts.length} deals
+            </p>
+            <span className="absolute top-3 end-3 rotate-6 bg-red-600 text-white rounded-full w-[68px] h-[68px] flex flex-col items-center justify-center font-black text-[10px] leading-none shadow-lg">
+              <span className="text-lg">SALE</span>
+              <span>تخفيضات</span>
+            </span>
+          </a>
+
+          <section>
+            <div className="flex items-end justify-between mb-2.5">
+              <h2 className="text-base sm:text-xl font-extrabold text-slate-900 dark:text-white">
+                ❄️ {WINTER_DISPLAY_NAME}
+                <span className="block text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5" lang="ar">
+                  {WINTER_DISPLAY_NAME_AR}
+                </span>
+              </h2>
+              <a
+                href={`/shop/${WINTER_SLUG}`}
+                onClick={goWinter}
+                className="text-xs font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1 whitespace-nowrap"
+              >
+                <span>See all</span>
+                <ArrowRight className="w-3.5 h-3.5 rtl:rotate-180" />
+              </a>
+            </div>
+            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-6 gap-2 sm:gap-3">
+              {winterProducts.slice(0, 6).map(product => (
+                <ProductCard
+                  key={product.id}
+                  product={product}
+                  currency={currency}
+                  usdRate={settings.usdToSarRate}
+                  onSelect={onSelectProduct}
+                  variant="compact"
+                />
+              ))}
+            </div>
+          </section>
+        </>
+      )}
+    </div>
+  );
+
   return (
-    <div className="space-y-10 pb-16">
+    <div className="flex flex-col gap-7 sm:gap-10 pb-16">
       {/* Top Banner Advertisement (renders only if active & non-empty) */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+      {renderCampaignBlock()}
+      <div className="order-[-2] max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 pt-4 empty:hidden">
         <AdContainer
           placement="top_banner"
           ads={ads}
@@ -719,10 +842,10 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
       {/* Dynamic Published Homepage Sections */}
       {publishedSections.map((section, idx) => (
-        <React.Fragment key={section.id}>
+        <div key={section.id} style={{ order: (idx + 1) * 10 }} className="w-full empty:hidden">
           {renderSection(section)}
           {idx === 2 && (
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-7 sm:mt-10">
               <AdContainer
                 placement="mid_feed"
                 ads={ads}
@@ -731,11 +854,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
               />
             </div>
           )}
-        </React.Fragment>
+        </div>
       ))}
 
       {/* Bottom Advertisement Slot */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="order-[9999] max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 empty:hidden">
         <AdContainer
           placement="bottom_banner"
           ads={ads}

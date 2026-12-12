@@ -21,7 +21,19 @@ import {
   GuideProductButton
 } from '../types';
 import { processAndUploadImage } from '../utils/imageUpload';
-import { compareByDisplayOrder, getManualOrder, withManualOrder } from '../utils/productOrder';
+import {
+  compareByDisplayOrder,
+  compareByHomeOrder,
+  getManualOrder,
+  withManualOrder,
+  getHomeOrder,
+  withHomeOrder,
+  hasTag,
+  withTag,
+  BEST_SELLER_TAG,
+  DEAL_TAG,
+  displayCategoryName
+} from '../utils/productOrder';
 import {
   sanitizePublicUrl,
   validateExternalHttpsUrl,
@@ -126,6 +138,8 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   // Drag-to-reorder state for the Products list (mouse and touch).
   const [orderDraft, setOrderDraft] = useState<string[] | null>(null);
   const [dragProductId, setDragProductId] = useState<string | null>(null);
+  // Which list is being arranged: whole shop, the homepage, or one category (by slug).
+  const [arrangeView, setArrangeView] = useState<string>('all');
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [replacementCategoryId, setReplacementCategoryId] = useState<string>('');
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -296,6 +310,13 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
 
   const sortedProductsForAdmin = [...products].sort(compareByDisplayOrder);
 
+  const viewProductsForAdmin =
+    arrangeView === 'home'
+      ? [...products].sort(compareByHomeOrder)
+      : arrangeView === 'all'
+      ? sortedProductsForAdmin
+      : sortedProductsForAdmin.filter(p => p.categorySlug === arrangeView);
+
   const commitProductOrder = (ids: string[]) => {
     ids.forEach((id, idx) => {
       const prod = products.find(p => p.id === id);
@@ -307,21 +328,47 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
     });
   };
 
+  // Saves the order of the list currently being arranged.
+  const commitViewOrder = (ids: string[]) => {
+    if (arrangeView === 'home') {
+      ids.forEach((id, idx) => {
+        const prod = products.find(p => p.id === id);
+        if (!prod) return;
+        const order = (idx + 1) * 10;
+        if (getHomeOrder(prod) !== order) {
+          storeService.saveProduct(withHomeOrder(prod, order));
+        }
+      });
+      return;
+    }
+    if (arrangeView === 'all') {
+      commitProductOrder(ids);
+      return;
+    }
+    // One category: put its products, in the new order, back into the places
+    // they hold in the overall shop order, so other categories don't move.
+    const globalIds = sortedProductsForAdmin.map(p => p.id);
+    const inView = new Set(ids);
+    let next = 0;
+    const merged = globalIds.map(id => (inView.has(id) ? ids[next++] : id));
+    commitProductOrder(merged);
+  };
+
   const moveProductByStep = (id: string, step: number) => {
-    const ids = sortedProductsForAdmin.map(p => p.id);
+    const ids = viewProductsForAdmin.map(p => p.id);
     const from = ids.indexOf(id);
     const to = from + step;
     if (from < 0 || to < 0 || to >= ids.length) return;
     ids.splice(from, 1);
     ids.splice(to, 0, id);
-    commitProductOrder(ids);
+    commitViewOrder(ids);
   };
 
   const handleDragHandleDown = (e: React.PointerEvent<HTMLElement>, id: string) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
     setDragProductId(id);
-    setOrderDraft(sortedProductsForAdmin.map(p => p.id));
+    setOrderDraft(viewProductsForAdmin.map(p => p.id));
   };
 
   const handleDragHandleMove = (e: React.PointerEvent<HTMLElement>) => {
@@ -340,7 +387,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
   };
 
   const handleDragHandleUp = () => {
-    if (orderDraft) commitProductOrder(orderDraft);
+    if (orderDraft) commitViewOrder(orderDraft);
     setOrderDraft(null);
     setDragProductId(null);
   };
@@ -1448,7 +1495,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 Add, edit, duplicate, publish/hide, feature, attach images/videos, or configure custom CTA labels and external links.
               </p>
               <p className="text-xs text-emerald-600 dark:text-emerald-400 font-semibold mt-1">
-                Drag the ⋮⋮ handle (or use the arrows) to set the order products appear on the shop pages.
+                Drag the ⋮⋮ handle (or use the arrows) to set the order. Choose what you are arranging below.
               </p>
             </div>
 
@@ -1472,6 +1519,51 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                 <span>Add Product</span>
               </button>
             </div>
+          </div>
+
+          {/* Arrange: homepage / whole shop / one category */}
+          <div className="p-3 rounded-xl border border-emerald-200 dark:border-emerald-900 bg-emerald-50/60 dark:bg-emerald-950/30 space-y-2">
+            <p className="text-xs font-bold text-slate-800 dark:text-slate-100">
+              Arrange order for: <span className="text-emerald-700 dark:text-emerald-400">drag products up or down</span>
+            </p>
+            <div className="flex flex-wrap gap-2">
+              {[
+                { id: 'home', label: '🏠 Homepage' },
+                { id: 'all', label: 'All products (shop)' },
+                ...[...categories]
+                  .sort((a, b) => (a.order ?? 0) - (b.order ?? 0))
+                  .map(c => ({
+                    id: c.slug,
+                    label: `${displayCategoryName(c.name, c.slug)} (${
+                      products.filter(p => p.categorySlug === c.slug).length
+                    })`
+                  }))
+              ].map(opt => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => {
+                    setArrangeView(opt.id);
+                    setOrderDraft(null);
+                  }}
+                  className={`px-3 py-1.5 rounded-full text-xs font-semibold border cursor-pointer ${
+                    arrangeView === opt.id
+                      ? 'bg-emerald-600 border-emerald-600 text-white'
+                      : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400">
+              {arrangeView === 'home'
+                ? 'Homepage: the products at the top of this list appear first on the homepage grid.'
+                : arrangeView === 'all'
+                ? 'Shop: the general order used on the All Products page and inside categories.'
+                : 'This category: the order visitors see after tapping this category.'}{' '}
+              Click "Sync to Cloud" after arranging so the live site gets the new order.
+            </p>
           </div>
 
           {productSavedNotice && (
@@ -1522,7 +1614,7 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     ? orderDraft
                         .map(id => products.find(p => p.id === id))
                         .filter((p): p is Product => Boolean(p))
-                    : sortedProductsForAdmin
+                    : viewProductsForAdmin
                   )
                     .filter(p => p.name.toLowerCase().includes(productSearch.toLowerCase()))
                     .map((p, rowIdx, rows) => {
@@ -2359,6 +2451,26 @@ export const AdminDashboardView: React.FC<AdminDashboardViewProps> = ({
                     className="w-4 h-4 accent-emerald-600"
                   />
                   <span>Featured on Homepage</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={hasTag(prodForm as Product, BEST_SELLER_TAG)}
+                    onChange={e =>
+                      setProdForm(withTag(prodForm as Product, BEST_SELLER_TAG, e.target.checked))
+                    }
+                    className="w-4 h-4 accent-amber-500"
+                  />
+                  <span>★ Best Seller badge</span>
+                </label>
+                <label className="flex items-center gap-2 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={hasTag(prodForm as Product, DEAL_TAG)}
+                    onChange={e => setProdForm(withTag(prodForm as Product, DEAL_TAG, e.target.checked))}
+                    className="w-4 h-4 accent-red-600"
+                  />
+                  <span>🔥 Deal / Discount badge (عرض)</span>
                 </label>
               </div>
 
