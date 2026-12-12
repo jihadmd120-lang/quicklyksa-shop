@@ -115,12 +115,19 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     : [];
   const featuredProducts = publishedProducts.filter(p => p.isFeatured);
   const publishedGuides = [...buyingGuides].filter(g => g.isPublished);
+  // Keep the homepage simple: only categories that actually have published products are shown
+  // (empty ones reappear by themselves as soon as a product is added to them).
   const visibleCategories = [...categories]
     .filter(c => c.isPublished !== false)
+    .filter(c => products.some(p => p.isPublished && p.categorySlug === c.slug))
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
+  // Homepage stays focused on products: the Buying Guides block is not shown here
+  // (guides stay in the menu and footer), and the duplicate "All products" grid is
+  // replaced by a "See all products" button when the featured grid already has products.
   const publishedSections = [...homepageSections]
     .filter(s => s.isPublished)
+    .filter(s => s.type !== 'buying_guides')
     .sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
   const getCategoryDealCount = (slug: string) =>
@@ -163,6 +170,14 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     }
   };
 
+  const goWinter = (e: React.MouseEvent) => {
+    if (!e.metaKey && !e.ctrlKey && e.button === 0) {
+      e.preventDefault();
+      onFilterCategory(WINTER_SLUG);
+      onNavigate('shop', WINTER_SLUG);
+    }
+  };
+
   const renderSection = (section: HomepageSection) => {
     const sectionMedia = normalizeMediaAttachment(section.media, section.imageUrl);
 
@@ -173,9 +188,89 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         const secondaryUrl = sanitizePublicUrl(section.secondaryCtaUrl);
         const secondaryIsExternal = Boolean(secondaryUrl && !secondaryUrl.startsWith('/'));
 
+        // Primary hero button goes to the winter discount campaign while it has products.
+        const heroWinterCta = winterProducts.length > 0;
+        const heroImageSrc = resolveMediaSrc(sectionMedia?.url) || '/images/hero.jpg';
+
         return (
-          <section key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="relative rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white overflow-hidden shadow-xl border border-slate-800">
+          <section key={section.id} className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8">
+            {/* Phone: compact hero, short title on top of the picture, winter button below */}
+            <div className="sm:hidden rounded-2xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">
+              <div className="relative aspect-[16/9] w-full bg-slate-950">
+                {sectionMedia?.kind === 'video' ? (
+                  <MediaRenderer media={sectionMedia} alt={section.title} aspectClassName="aspect-[16/9]" className="w-full h-full" />
+                ) : (
+                  <img
+                    src={heroImageSrc}
+                    alt={sectionMedia?.alt || section.title}
+                    className="absolute inset-0 w-full h-full object-cover"
+                    onError={e => {
+                      const target = e.currentTarget;
+                      target.onerror = null;
+                      target.src = '/images/hero_ecommerce_showcase_1794456086884.jpg';
+                    }}
+                  />
+                )}
+                {sectionMedia?.kind !== 'video' && (
+                  <div className="absolute inset-x-0 top-0 p-3.5 pb-10 bg-gradient-to-b from-slate-950/90 via-slate-950/60 to-transparent">
+                    <h1 className="text-[17px] font-extrabold leading-snug text-white line-clamp-2">
+                      {translateDefault(section.title)}
+                    </h1>
+                  </div>
+                )}
+              </div>
+              <div className="p-3 space-y-2">
+                {heroWinterCta ? (
+                  <a
+                    href={`/shop/${WINTER_SLUG}`}
+                    onClick={goWinter}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-red-600 hover:bg-red-700 text-white font-extrabold text-sm shadow"
+                  >
+                    <span>❄️ {WINTER_DISPLAY_NAME}</span>
+                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                  </a>
+                ) : (
+                  <a
+                    href={heroCtaUrl || '/shop'}
+                    target={heroIsExternal ? '_blank' : undefined}
+                    rel={heroIsExternal ? 'noopener noreferrer' : undefined}
+                    onClick={e => handleCtaNavigation(e, heroCtaUrl, section.ctaView || 'shop')}
+                    className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-emerald-500 text-slate-950 font-bold text-sm"
+                  >
+                    <span>{section.ctaText ? translateDefault(section.ctaText) : t('hero.browseCatalog')}</span>
+                    <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                  </a>
+                )}
+                <div className="flex items-center justify-center gap-4 text-[11px] text-slate-400">
+                  <a
+                    href="/buying-guides"
+                    onClick={e => {
+                      if (!e.metaKey && !e.ctrlKey && e.button === 0) {
+                        e.preventDefault();
+                        onNavigate('buying-guides');
+                      }
+                    }}
+                    className="inline-flex items-center gap-1 hover:text-white"
+                  >
+                    <BookOpen className="w-3 h-3" />
+                    <span>{t('hero.browseGuides')}</span>
+                  </a>
+                  {section.secondaryCtaText && (
+                    <a
+                      href={secondaryUrl || '/affiliate-disclosure'}
+                      onClick={e =>
+                        handleCtaNavigation(e, secondaryUrl, section.secondaryCtaView || 'affiliate-disclosure')
+                      }
+                      className="hover:text-white"
+                    >
+                      {translateDefault(section.secondaryCtaText)}
+                    </a>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="hidden sm:block relative rounded-2xl bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white overflow-hidden shadow-xl border border-slate-800">
               <div className="grid grid-cols-1 lg:grid-cols-12 items-stretch lg:min-h-[420px]">
                 {/* Copy & CTA */}
                 <div className="lg:col-span-7 p-5 sm:p-12 lg:p-16 flex flex-col justify-center space-y-4 sm:space-y-6 z-10">
@@ -197,6 +292,16 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                   )}
 
                   <div className="flex flex-wrap items-center gap-3 pt-2">
+                    {heroWinterCta ? (
+                      <a
+                        href={`/shop/${WINTER_SLUG}`}
+                        onClick={goWinter}
+                        className="px-6 py-3.5 bg-red-600 hover:bg-red-700 text-white font-extrabold rounded-xl text-sm transition-all shadow-lg inline-flex items-center gap-2 cursor-pointer"
+                      >
+                        <span>❄️ {WINTER_DISPLAY_NAME}</span>
+                        <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+                      </a>
+                    ) : (
                     <a
                       href={heroCtaUrl || '/shop'}
                       target={heroIsExternal ? '_blank' : undefined}
@@ -211,6 +316,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                         <ArrowRight className="w-4 h-4 rtl:rotate-180" />
                       )}
                     </a>
+                    )}
 
                     <a
                       href="/buying-guides"
@@ -220,7 +326,7 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
                           onNavigate('buying-guides');
                         }
                       }}
-                      className="px-5 py-3.5 bg-white/15 hover:bg-white/25 border border-white/20 text-white font-semibold rounded-xl text-sm transition-all backdrop-blur-sm inline-flex items-center gap-2 cursor-pointer"
+                      className="px-3 py-2 text-slate-300 hover:text-white font-medium text-xs transition-colors inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <BookOpen className="w-4 h-4 text-emerald-300" />
                       <span>{t('hero.browseGuides')}</span>
@@ -569,6 +675,25 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
         );
 
       case 'all_products':
+        if (featuredProducts.length > 0) {
+          return (
+            <div key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <a
+                href="/shop"
+                onClick={e => {
+                  if (!e.metaKey && !e.ctrlKey && e.button === 0) {
+                    e.preventDefault();
+                    onNavigate('shop');
+                  }
+                }}
+                className="w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-emerald-500 text-emerald-600 dark:text-emerald-400 font-bold text-sm hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+              >
+                <span>See all products · كل المنتجات ({publishedProducts.length})</span>
+                <ArrowRight className="w-4 h-4 rtl:rotate-180" />
+              </a>
+            </div>
+          );
+        }
         return (
           <section key={section.id} className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
             <div className="flex items-center justify-between mb-3 sm:mb-6">
@@ -716,14 +841,6 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
     }
   };
 
-  const goWinter = (e: React.MouseEvent) => {
-    if (!e.metaKey && !e.ctrlKey && e.button === 0) {
-      e.preventDefault();
-      onFilterCategory(WINTER_SLUG);
-      onNavigate('shop', WINTER_SLUG);
-    }
-  };
-
   // Mobile category shortcuts (horizontal scroll) + the winter discount campaign block.
   const renderCampaignBlock = () => (
     <div className="order-[-1] lg:order-[15] max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 space-y-3 sm:space-y-5">
@@ -780,8 +897,8 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
           >
             <span className="absolute end-20 -bottom-3 text-6xl opacity-20 select-none" aria-hidden="true">❄</span>
             <h2 className="text-lg sm:text-2xl font-extrabold leading-tight">{WINTER_DISPLAY_NAME}</h2>
-            <p className="text-sm sm:text-base font-extrabold text-emerald-200 mt-0.5" dir="rtl" lang="ar">
-              أفضل عروض وخصومات الشتاء
+            <p className="text-sm sm:text-base font-extrabold text-emerald-200 mt-0.5">
+              <span lang="ar" dir="rtl" className="inline-block">أفضل عروض وخصومات الشتاء</span>
             </p>
             <p className="text-[11px] sm:text-sm text-emerald-50/90 mt-1">
               Heaters, thermal wear, blankets &amp; more · {winterProducts.length} deals
@@ -842,7 +959,11 @@ export const StorefrontView: React.FC<StorefrontViewProps> = ({
 
       {/* Dynamic Published Homepage Sections */}
       {publishedSections.map((section, idx) => (
-        <div key={section.id} style={{ order: (idx + 1) * 10 }} className="w-full empty:hidden">
+        <div
+          key={section.id}
+          style={{ order: (idx + 1) * 10 }}
+          className={`w-full empty:hidden ${section.type === 'categories' ? 'hidden sm:block' : ''}`}
+        >
           {renderSection(section)}
           {idx === 2 && (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-7 sm:mt-10">

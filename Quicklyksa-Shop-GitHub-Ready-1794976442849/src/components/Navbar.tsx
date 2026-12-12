@@ -6,7 +6,7 @@ import { DEFAULT_HEADER_NAV_ITEMS, DEFAULT_SITE_BRANDING } from '../data/seedCon
 import { formatPrice } from '../utils/format';
 import { resolveMediaSrc, sanitizePublicUrl } from '../utils/urlAndMedia';
 import { useLanguage } from '../context/LanguageContext';
-import { displayCategoryName, isInternalTag, WINTER_DISPLAY_NAME } from '../utils/productOrder';
+import { displayCategoryName, isInternalTag, WINTER_DISPLAY_NAME, compareByHomeOrder } from '../utils/productOrder';
 
 interface NavbarProps {
   settings: StoreSettings;
@@ -72,8 +72,15 @@ export const Navbar: React.FC<NavbarProps> = ({
           .toLowerCase();
         return searchWords.every(w => haystack.includes(w));
       })
+      // Products whose title contains the words come before description-only matches.
+      .sort((a, b) => {
+        const score = (p: Product) => searchWords.filter(w => p.name.toLowerCase().includes(w)).length;
+        return score(b) - score(a);
+      })
     : [];
   const filteredProducts = matchingProducts.slice(0, 5);
+  // Shown as soon as the search opens (and when nothing matches): the homepage's top products.
+  const suggestedProducts = [...publishedProducts].sort(compareByHomeOrder).slice(0, 8);
 
   const POPULAR_SEARCHES: { q: string; label: string }[] = [
     { q: 'heater', label: '🔥 Heater دفاية' },
@@ -83,6 +90,42 @@ export const Navbar: React.FC<NavbarProps> = ({
     { q: 'gloves', label: 'Gloves قفازات' },
     { q: 'humidifier', label: 'Humidifier' }
   ];
+
+  const renderMobileResult = (prod: Product) => {
+                      const showPrice =
+                        !(prod.affiliatePlatform === 'Amazon' && !prod.hasAuthorizedPrice) && prod.price > 0;
+                      return (
+                        <a
+                          key={prod.id}
+                          href={`/product/${encodeURIComponent(prod.slug || prod.id)}`}
+                          onClick={e => {
+                            e.preventDefault();
+                            handleSelectProduct(prod);
+                          }}
+                          className="py-2.5 flex items-center gap-3 text-start"
+                        >
+                          <img
+                            src={(prod.images[0] || '/images/wireless-headphones-neutral.svg').replace(
+                              '/src/assets/images/',
+                              '/images/'
+                            )}
+                            alt={prod.name}
+                            referrerPolicy="no-referrer"
+                            className="w-14 h-14 object-contain rounded-lg bg-white border border-slate-100 dark:border-slate-800 shrink-0"
+                          />
+                          <div className="flex-1 min-w-0">
+                            <p className="text-[13px] font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
+                              {prod.name}
+                            </p>
+                            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
+                              {showPrice
+                                ? formatPrice(prod.discountPrice || prod.price, currency, settings.usdToSarRate)
+                                : 'Amazon.sa'}
+                            </p>
+                          </div>
+                        </a>
+                      );
+  };
 
   const closeMobileSearch = () => {
     setMobileSearchOpen(false);
@@ -273,7 +316,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* Search Input Box */}
         {/* Outer box keeps its place in the header; the inner box widens over the menu while searching. */}
-        <div className="relative hidden md:block flex-1 min-w-[8.5rem] max-w-xs xl:max-w-sm h-[34px]">
+        <div className="relative hidden md:block flex-1 max-w-xs xl:max-w-sm h-[34px]">
           <div
             className={`absolute end-0 top-0 transition-all duration-200 ${
               searchFocused || (showSearchResults && searchQuery.trim().length > 0)
@@ -531,6 +574,16 @@ export const Navbar: React.FC<NavbarProps> = ({
                     </button>
                   ))}
                 </div>
+                {suggestedProducts.length > 0 && (
+                  <>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mt-5 mb-1">
+                      Popular products · <span lang="ar">منتجات رائجة</span>
+                    </p>
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {suggestedProducts.map(renderMobileResult)}
+                    </div>
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -539,46 +592,20 @@ export const Navbar: React.FC<NavbarProps> = ({
                 </p>
                 {matchingProducts.length > 0 ? (
                   <div className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {matchingProducts.slice(0, 30).map(prod => {
-                      const showPrice =
-                        !(prod.affiliatePlatform === 'Amazon' && !prod.hasAuthorizedPrice) && prod.price > 0;
-                      return (
-                        <a
-                          key={prod.id}
-                          href={`/product/${encodeURIComponent(prod.slug || prod.id)}`}
-                          onClick={e => {
-                            e.preventDefault();
-                            handleSelectProduct(prod);
-                          }}
-                          className="py-2.5 flex items-center gap-3 text-start"
-                        >
-                          <img
-                            src={(prod.images[0] || '/images/wireless-headphones-neutral.svg').replace(
-                              '/src/assets/images/',
-                              '/images/'
-                            )}
-                            alt={prod.name}
-                            referrerPolicy="no-referrer"
-                            className="w-14 h-14 object-contain rounded-lg bg-white border border-slate-100 dark:border-slate-800 shrink-0"
-                          />
-                          <div className="flex-1 min-w-0">
-                            <p className="text-[13px] font-semibold text-slate-900 dark:text-white line-clamp-2 leading-snug">
-                              {prod.name}
-                            </p>
-                            <p className="text-xs font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">
-                              {showPrice
-                                ? formatPrice(prod.discountPrice || prod.price, currency, settings.usdToSarRate)
-                                : 'Amazon.sa'}
-                            </p>
-                          </div>
-                        </a>
-                      );
-                    })}
+                    {matchingProducts.slice(0, 30).map(renderMobileResult)}
                   </div>
                 ) : (
-                  <div className="py-10 text-center text-sm text-slate-500">
-                    {t('nav.noSearchResults', { query: searchQuery })}
-                  </div>
+                  <>
+                    <div className="py-6 text-center text-sm text-slate-500">
+                      {t('nav.noSearchResults', { query: searchQuery })}
+                    </div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
+                      You may like · <span lang="ar">قد يعجبك</span>
+                    </p>
+                    <div className="divide-y divide-slate-100 dark:divide-slate-800">
+                      {suggestedProducts.map(renderMobileResult)}
+                    </div>
+                  </>
                 )}
               </>
             )}
